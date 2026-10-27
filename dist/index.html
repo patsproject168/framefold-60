@@ -47,15 +47,15 @@
             </label>
             <div id="file-info" class="file-info" hidden></div>
             <div id="export-help" class="export-help" hidden>
-              <strong>Make a real 60 fps clip</strong>
-              <p>Your source runs faster than 60 fps. Choose 60 real frames each second, then check the result before uploading.</p>
+              <strong>Convert to 60 fps, then add ghost frames</strong>
+              <p>Your source runs faster than 60 fps. This first encodes real 60 fps video at the same dimensions, verifies it, then applies the GitHub ghost-frame method.</p>
               <label class="bitrate-label" for="bitrate">Video bitrate target</label>
               <select id="bitrate"><option value="10000000">10 Mbps · smaller file</option><option value="20000000" selected>20 Mbps · high quality</option><option value="30000000">30 Mbps · larger file</option></select>
               <p>A higher bitrate reduces added compression but cannot restore lost detail or prevent TikTok from recompressing the upload.</p>
-              <button id="convert" type="button" class="convert-button">Convert to 60 fps in this browser <span>↗</span></button>
+              <button id="convert" type="button" class="convert-button">Convert to 60 fps → apply ghost frames <span>↗</span></button>
               <button id="cancel-convert" type="button" class="copy-button" hidden>Cancel conversion</button>
               <p id="convert-note">Browser conversion supports clips up to 250 MB and needs a recent browser. It can take several minutes.</p>
-              <p>For larger clips or if browser conversion fails, use free FFmpeg on your computer:</p>
+              <p>For larger clips or if browser conversion fails, use free FFmpeg on your computer. Select its 60 fps output here afterward to apply ghost frames:</p>
               <code id="export-command">ffmpeg -i input.mp4 -vf fps=60 -c:v libx264 -preset medium -b:v 20M -maxrate 24M -bufsize 48M -pix_fmt yuv420p -profile:v high -level:v 4.2 -c:a copy -movflags +faststart output-60fps.mp4</code>
               <button id="copy-command" type="button" class="copy-button">Copy command <span>⧉</span></button>
             </div>
@@ -72,7 +72,7 @@
 
       <section class="facts" aria-label="How it works">
         <div class="fact"><span class="fact-number">01</span><h3>Inspect the source</h3><p>See the actual encoded frame rate, codec, dimensions, duration, and timing of your MP4.</p></div>
-        <div class="fact"><span class="fact-number">02</span><h3>Choose a method</h3><p>Apply the tiktok-quality ghost-frame transform as an experiment, or prepare a standard fast-start MP4. Neither changes the shape of your clip.</p></div>
+        <div class="fact"><span class="fact-number">02</span><h3>Prepare in order</h3><p>Faster clips are converted and verified at real 60 fps before ghost frames are added. Clips already at 60 fps go straight to the ghost method. Dimensions stay the same.</p></div>
         <div class="fact"><span class="fact-number">03</span><h3>Check TikTok playback</h3><p>TikTok may still transcode a valid upload. Inspect the downloaded playback file to confirm its actual fps and resolution.</p></div>
       </section>
 

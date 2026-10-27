@@ -17,6 +17,8 @@ let currentFile = null;
 let worker = null;
 let convertWorker = null;
 let downloadUrl = null;
+let sourceInfo = null;
+let pendingConverted = null;
 
 function setStatus(message, kind = '') { status.textContent = message; status.dataset.kind = kind; }
 function updateExportCommand() {
@@ -41,7 +43,8 @@ function offerDownload(blob, suffix) {
   downloadUrl = URL.createObjectURL(blob);
   download.href = downloadUrl;
   download.download = currentFile.name.replace(/\.mp4$/i, '') + suffix;
-  download.innerHTML = suffix === '-tiktok-quality.mp4' ? 'Download ghost-frame MP4 <span>↓</span>' :
+  download.innerHTML = suffix === '-60fps-tiktok-quality.mp4' ? 'Download converted + ghost-frame MP4 <span>↓</span>' :
+    suffix === '-tiktok-quality.mp4' ? 'Download ghost-frame MP4 <span>↓</span>' :
     suffix === '-60fps.mp4' ? 'Download verified 60 fps MP4 <span>↓</span>' :
     suffix === '-faststart.mp4' ? 'Download fast-start MP4 <span>↓</span>' :
     'Download original MP4 (unchanged) <span>↓</span>';
@@ -52,13 +55,27 @@ function freshWorker() {
   if (worker) worker.terminate();
   worker = new Worker('./worker.js', { type: 'module' });
   worker.onerror = () => {
-    setStatus('Processing stopped. Try a smaller or different MP4.', 'error');
+    if (pendingConverted) {
+      offerDownload(pendingConverted.blob, '-60fps.mp4');
+      pendingConverted = null;
+      convertButton.disabled = false;
+      setStatus('Conversion passed, but the ghost-frame worker stopped. Download the verified 60 fps file or try again.', 'error');
+    } else {
+      setStatus('Processing stopped. Try a smaller or different MP4.', 'error');
+    }
     processButton.disabled = true;
     worker.terminate();
     worker = null;
   };
   worker.onmessage = ({ data }) => {
     if (!data.ok) {
+      if (data.action === 'ghost' && pendingConverted) {
+        offerDownload(pendingConverted.blob, '-60fps.mp4');
+        pendingConverted = null;
+        convertButton.disabled = false;
+        setStatus(`Conversion to 60 fps passed, but the ghost-frame step failed: ${data.error} Download the verified 60 fps file or try again.`, 'error');
+        return;
+      }
       setStatus(data.error, 'error');
       if (data.action === 'ghost') ghostButton.disabled = false;
       else processButton.disabled = true;
@@ -76,6 +93,7 @@ function line(tag, className, value) {
   return element;
 }
 function showInspection(result) {
+  sourceInfo = result;
   const fps = result.fps.toFixed(2).replace(/\.00$/, '');
   info.replaceChildren(
     line('span', 'info-label', 'VIDEO FOUND'),
@@ -92,15 +110,15 @@ function showInspection(result) {
   convertButton.disabled = currentFile.size > 250 * 1024 * 1024 ||
     typeof VideoDecoder === 'undefined' || typeof VideoEncoder === 'undefined';
   convertNote.textContent = currentFile.size > 250 * 1024 * 1024 ?
-    'This clip exceeds the 250 MB browser conversion limit. Use the free FFmpeg command below.' :
-    'Browser conversion supports clips up to 250 MB and needs a recent browser. It can take several minutes.';
+    'This clip exceeds the 250 MB browser limit. Convert to landscape 60 fps with the free FFmpeg command below, then select that file here for the ghost-frame step.' :
+    'This runs both steps in order. Conversion is checked at real 60 fps before ghost frames are added. Your clip keeps its dimensions.';
   const suitable = result.fps >= 59 && result.fps <= 60.1 &&
     result.width >= 360 && result.height >= 360 && result.width <= 4096 && result.height <= 4096;
   processButton.disabled = !suitable;
   ghostButton.disabled = result.codec !== 'H.264' || result.fps < 23 || result.fps > 60.1 || currentFile.size > 250 * 1024 * 1024;
   processButton.innerHTML = result.faststart ? 'Download original MP4 (unchanged) <span>↗</span>' : 'Prepare fast-start MP4 <span>↗</span>';
   if (!suitable) {
-    setStatus(result.fps > 60.1 ? 'Re-export this clip at 60 fps before uploading. The command above uses real frames.' :
+    setStatus(result.fps > 60.1 ? 'Use the combined button above: conversion to 60 fps is verified before ghost frames are added.' :
       result.fps < 59 ? 'This clip is below 60 fps. Use a real 60 fps source for a 60 fps upload.' :
       'Re-export at a supported resolution before uploading.', 'error');
   } else {
@@ -115,12 +133,17 @@ function showOutput(result) {
     'This download is exactly your original file. No ghost-frame transform was applied.', 'success');
 }
 function showGhostOutput(result) {
-  offerDownload(result.blob, '-tiktok-quality.mp4');
-  ghostButton.disabled = false;
-  setStatus(`GitHub ghost-frame transform complete: ${result.originalFrames.toLocaleString()} real frames, ${result.declaredFrames.toLocaleString()} declared samples. This is experimental; TikTok playback quality is not guaranteed.`, 'success');
+  const converted = pendingConverted;
+  pendingConverted = null;
+  offerDownload(result.blob, converted ? '-60fps-tiktok-quality.mp4' : '-tiktok-quality.mp4');
+  ghostButton.disabled = !sourceInfo || sourceInfo.fps > 60.1 || sourceInfo.fps < 23 || sourceInfo.codec !== 'H.264';
+  if (converted) convertButton.disabled = false;
+  setStatus(`${converted ? `Verified ${converted.checked.width}×${converted.checked.height} at ${converted.checked.fps.toFixed(2)} fps, then applied the GitHub ghost-frame transform. ` : 'GitHub ghost-frame transform complete. '}${result.originalFrames.toLocaleString()} real frames, ${result.declaredFrames.toLocaleString()} declared samples. TikTok playback quality is not guaranteed.`, 'success');
 }
 function choose(file) {
   stopConversion();
+  pendingConverted = null;
+  sourceInfo = null;
   resetDownload();
   info.hidden = true;
   exportHelp.hidden = true;
@@ -176,9 +199,15 @@ convertButton.addEventListener('click', () => {
       setStatus(data.error, 'error');
     }
     if (data.action === 'done') {
-      offerDownload(data.blob, '-60fps.mp4');
       stopConversion();
-      setStatus(`Verified ${data.checked.width}×${data.checked.height} H.264 at ${data.checked.fps.toFixed(2)} fps and ${(data.checked.bitrate / 1_000_000).toFixed(1)} Mbps video. Download your 60 fps MP4.`, 'success');
+      if (!sourceInfo || data.checked.width !== sourceInfo.width || data.checked.height !== sourceInfo.height) {
+        setStatus('The converted dimensions changed. The ghost-frame step was not run.', 'error');
+        return;
+      }
+      pendingConverted = { blob: data.blob, checked: data.checked };
+      convertButton.disabled = true;
+      setStatus(`Conversion verified: ${data.checked.width}×${data.checked.height}, ${data.checked.fps.toFixed(2)} fps H.264. Applying ghost frames now…`);
+      worker.postMessage({ action: 'ghost', file: data.blob });
     }
   };
   convertWorker.postMessage({ action: 'convert', file, bitrate: Number(bitrateSelect.value) });
