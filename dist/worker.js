@@ -1,5 +1,6 @@
 import { inspectFile, prepareFile } from './safe-processor.js';
 import { transformGhost } from './ghost-transform.js';
+import { patchDuration } from './duration-patch.js';
 
 self.onmessage = async ({ data }) => {
   try {
@@ -12,6 +13,9 @@ self.onmessage = async ({ data }) => {
     } else if (data.action === 'ghost') {
       const result = await transformGhost(data.file, data.options);
       self.postMessage({ ok: true, action: 'ghost', ...result });
+    } else if (data.action === 'duration') {
+      const result = await patchDuration(data.file);
+      self.postMessage({ ok: true, action: 'duration', ...result });
     }
   } catch (error) {
     self.postMessage({ ok: false, action: data.action, error: error instanceof Error ? error.message : 'Could not process this MP4.' });

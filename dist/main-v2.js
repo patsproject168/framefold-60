@@ -3,6 +3,7 @@ const drop = document.querySelector('#drop');
 const info = document.querySelector('#file-info');
 const processButton = document.querySelector('#process');
 const ghostButton = document.querySelector('#ghost');
+const durationButton = document.querySelector('#duration-patch');
 const ghostMultiplier = document.querySelector('#ghost-multiplier');
 const ghostComment = document.querySelector('#ghost-comment');
 const status = document.querySelector('#status');
@@ -53,6 +54,7 @@ function offerDownload(blob, suffix) {
   download.download = currentFile.name.replace(/\.[^.]+$/i, '') + suffix;
   download.innerHTML = suffix === '-60fps-tiktok-quality.mp4' ? 'Download converted + ghost-frame MP4 <span>↓</span>' :
     suffix === '-tiktok-quality.mp4' ? 'Download ghost-frame MP4 <span>↓</span>' :
+    suffix === '-duration-patch.mp4' ? 'Download duration-patched MP4 <span>↓</span>' :
     suffix === '-60fps.mp4' ? 'Download verified 60 fps MP4 <span>↓</span>' :
     suffix === '-faststart.mp4' ? 'Download fast-start MP4 <span>↓</span>' :
     'Download original MP4 (unchanged) <span>↓</span>';
@@ -72,6 +74,7 @@ function freshWorker() {
       setStatus('Processing stopped. Try a smaller or different MP4.', 'error');
     }
     processButton.disabled = true;
+    durationButton.disabled = true;
     worker.terminate();
     worker = null;
   };
@@ -86,12 +89,14 @@ function freshWorker() {
       }
       setStatus(data.error, 'error');
       if (data.action === 'ghost') ghostButton.disabled = false;
+      else if (data.action === 'duration') durationButton.disabled = false;
       else processButton.disabled = true;
       return;
     }
     if (data.action === 'inspect') showInspection(data);
     if (data.action === 'process') showOutput(data);
     if (data.action === 'ghost') showGhostOutput(data);
+    if (data.action === 'duration') showDurationOutput(data);
   };
 }
 function line(tag, className, value) {
@@ -124,6 +129,7 @@ function showInspection(result) {
     result.width >= 360 && result.height >= 360 && result.width <= 4096 && result.height <= 4096;
   processButton.disabled = !suitable;
   ghostButton.disabled = result.codec !== 'H.264' || result.fps < 23 || result.fps > 60.1 || currentFile.size > 2 * 1024 * 1024 * 1024;
+  durationButton.disabled = result.fps < 23 || result.fps > 60.1 || currentFile.size > 2 * 1024 * 1024 * 1024;
   processButton.innerHTML = result.faststart ? 'Download original MP4 (unchanged) <span>↗</span>' : 'Prepare fast-start MP4 <span>↗</span>';
   if (!suitable) {
     setStatus(result.fps > 60.1 ? 'Use the combined button above: conversion to 60 fps is verified before ghost frames are added.' :
@@ -138,6 +144,7 @@ function inspectOtherVideo(file) {
   exportHelp.hidden = false;
   processButton.disabled = true;
   ghostButton.disabled = true;
+  durationButton.disabled = true;
   convertButton.disabled = true;
   setStatus('Checking video format locally…');
   const probe = new Worker('./convert-bundle.js', { type: 'module' });
@@ -165,6 +172,11 @@ function showOutput(result) {
   setStatus(result.changed ? 'Fast-start MP4 prepared; video and audio samples are unchanged. No ghost frames were added.' :
     'This download is exactly your original file. No ghost-frame transform was applied.', 'success');
 }
+function showDurationOutput(result) {
+  offerDownload(result.blob, '-duration-patch.mp4');
+  durationButton.disabled = false;
+  setStatus(`Duration metadata patch complete. Video and audio samples are unchanged; file size changed by ${(result.outputSize - result.inputSize).toLocaleString()} bytes. TikTok may still recompress or reject it.`, 'success');
+}
 function showGhostOutput(result) {
   const converted = pendingConverted;
   pendingConverted = null;
@@ -189,6 +201,7 @@ function choose(file) {
   exportHelp.hidden = true;
   processButton.disabled = true;
   ghostButton.disabled = true;
+  durationButton.disabled = true;
   currentFile = null;
   if (!file) { setStatus('Choose a file to check its format.'); return; }
   if (!/\.(mp4|m4v|mov|webm|mkv|avi|ts|mts|m2ts)$/i.test(file.name)) { setStatus('Choose a common video file such as MP4, MOV, WebM, MKV, AVI, or TS.', 'error'); return; }
@@ -222,6 +235,13 @@ ghostButton.addEventListener('click', () => {
   ghostButton.disabled = true;
   setStatus('Applying the GitHub ghost-frame method locally. Keep this tab open…');
   worker.postMessage({ action: 'ghost', file: currentFile, options: ghostOptions() });
+});
+durationButton.addEventListener('click', () => {
+  if (!currentFile || durationButton.disabled) return;
+  resetDownload();
+  durationButton.disabled = true;
+  setStatus('Changing MP4 duration metadata locally. Video and audio stay untouched…');
+  worker.postMessage({ action: 'duration', file: currentFile });
 });
 convertButton.addEventListener('click', () => {
   if (!currentFile || convertButton.disabled) return;
