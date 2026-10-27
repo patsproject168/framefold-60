@@ -17,6 +17,14 @@
     </header>
 
     <main>
+      <section class="method-paths" aria-labelledby="method-paths-title">
+        <div class="method-paths-heading"><span class="eyebrow">CHOOSE AN UPLOAD PATH</span><h2 id="method-paths-title">Choose how to post.</h2></div>
+        <div class="method-paths-grid">
+          <a class="method-choice method-choice-ready" href="#tool-title"><span class="method-status">AVAILABLE NOW</span><strong>Prepare here, post in TikTok Studio</strong><small>Check or convert your MP4 on your device. Download it, then choose it in TikTok Studio.</small><span class="method-arrow" aria-hidden="true">↗</span></a>
+          <div class="method-choice method-choice-pending" aria-describedby="direct-post-note"><span class="method-status">SETUP REQUIRED</span><strong>Post directly from this site</strong><small>Would use TikTok’s official posting connection after this site has a registered, approved developer app.</small><span class="method-arrow" aria-hidden="true">○</span></div>
+        </div>
+        <p id="direct-post-note" class="method-note">Direct posting is unavailable today. TikTok requires app approval and each person’s authorization on TikTok; no password is entered here. Until that setup is complete, use the manual path.</p>
+      </section>
       <div class="intro-grid">
         <section class="hero" aria-labelledby="title">
           <div class="eyebrow"><span class="line"></span> MP4 CONTAINER LAB <span class="edition">/ 001</span></div>
@@ -54,6 +62,7 @@
             <div class="action-row"><button id="process" type="button" disabled>Prepare fast-start MP4 <span>↗</span></button></div>
             <p id="status" class="status" role="status" aria-live="polite">Choose a file to check its format.</p>
             <a id="download" class="download" hidden>Download checked MP4 <span>↓</span></a>
+            <a id="open-studio" class="studio-link" href="https://www.tiktok.com/tiktokstudio" target="_blank" rel="noopener noreferrer" hidden>After downloading, open TikTok Studio ↗</a>
           </div>
           <div class="card-bottom"><span>FILES NEVER LEAVE YOUR DEVICE</span><span class="tiny-circle">●</span></div>
         </section>
@@ -75,3 +84,4 @@
   <script type="module" src="./main-v2.js"></script>
 </body>
 </html>
+
