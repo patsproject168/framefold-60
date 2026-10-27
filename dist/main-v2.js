@@ -5,6 +5,7 @@ const processButton = document.querySelector('#process');
 const ghostButton = document.querySelector('#ghost');
 const status = document.querySelector('#status');
 const download = document.querySelector('#download');
+const safeDownload = document.querySelector('#safe-download');
 const openStudio = document.querySelector('#open-studio');
 const exportHelp = document.querySelector('#export-help');
 const copyCommand = document.querySelector('#copy-command');
@@ -17,6 +18,7 @@ let currentFile = null;
 let worker = null;
 let convertWorker = null;
 let downloadUrl = null;
+let safeDownloadUrl = null;
 let sourceInfo = null;
 let pendingConverted = null;
 
@@ -27,8 +29,11 @@ function updateExportCommand() {
 }
 function resetDownload() {
   if (downloadUrl) URL.revokeObjectURL(downloadUrl);
+  if (safeDownloadUrl) URL.revokeObjectURL(safeDownloadUrl);
   downloadUrl = null;
+  safeDownloadUrl = null;
   download.hidden = true;
+  safeDownload.hidden = true;
   openStudio.hidden = true;
   download.removeAttribute('href');
 }
@@ -161,9 +166,15 @@ function showGhostOutput(result) {
   const converted = pendingConverted;
   pendingConverted = null;
   offerDownload(result.blob, converted ? '-60fps-tiktok-quality.mp4' : '-tiktok-quality.mp4');
+  const playable = converted?.blob || currentFile;
+  safeDownloadUrl = URL.createObjectURL(playable);
+  safeDownload.href = safeDownloadUrl;
+  safeDownload.download = currentFile.name.replace(/\.[^.]+$/i, '') + (converted ? '-60fps-playable.mp4' : '-original-playable.mp4');
+  safeDownload.textContent = 'Download playable MP4 instead ↗';
+  safeDownload.hidden = false;
   ghostButton.disabled = !sourceInfo || sourceInfo.fps > 60.1 || sourceInfo.fps < 23 || sourceInfo.codec !== 'H.264' || currentFile.size > 2 * 1024 * 1024 * 1024;
   if (converted) convertButton.disabled = false;
-  setStatus(`${converted ? `Verified ${converted.checked.width}×${converted.checked.height} at ${converted.checked.fps.toFixed(2)} fps, then applied the GitHub ghost-frame transform. ` : 'GitHub ghost-frame transform complete. '}${result.originalFrames.toLocaleString()} real frames, ${result.declaredFrames.toLocaleString()} declared samples. TikTok playback quality is not guaranteed.`, 'success');
+  setStatus(`${converted ? `Verified ${converted.checked.width}×${converted.checked.height} at ${converted.checked.fps.toFixed(2)} fps, then applied ghost frames. ` : 'Ghost-frame experiment complete. '}${result.originalFrames.toLocaleString()} real frames, ${result.declaredFrames.toLocaleString()} declared samples. TikTok may stall while processing this file. If it does, use the playable download instead.`, 'error');
 }
 function choose(file) {
   stopConversion();
