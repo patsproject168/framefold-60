@@ -3,6 +3,8 @@ const drop = document.querySelector('#drop');
 const info = document.querySelector('#file-info');
 const processButton = document.querySelector('#process');
 const ghostButton = document.querySelector('#ghost');
+const ghostMultiplier = document.querySelector('#ghost-multiplier');
+const ghostComment = document.querySelector('#ghost-comment');
 const status = document.querySelector('#status');
 const download = document.querySelector('#download');
 const safeDownload = document.querySelector('#safe-download');
@@ -23,6 +25,7 @@ let sourceInfo = null;
 let pendingConverted = null;
 
 function setStatus(message, kind = '') { status.textContent = message; status.dataset.kind = kind; }
+function ghostOptions() { return { multiplier: Number(ghostMultiplier.value), comment: ghostComment.value }; }
 function updateExportCommand() {
   const mbps = Number(bitrateSelect.value) / 1_000_000;
   exportCommand.textContent = `ffmpeg -i input-video -vf fps=60 -c:v libx264 -preset medium -b:v ${mbps}M -maxrate ${mbps * 1.2}M -bufsize ${mbps * 2.4}M -pix_fmt yuv420p -profile:v high -level:v 4.2 -c:a aac -b:a 192k -movflags +faststart output-60fps.mp4`;
@@ -166,6 +169,7 @@ function showGhostOutput(result) {
   const converted = pendingConverted;
   pendingConverted = null;
   offerDownload(result.blob, converted ? '-60fps-tiktok-quality.mp4' : '-tiktok-quality.mp4');
+  download.download = currentFile.name.replace(/\.[^.]+$/i, '') + `${converted ? '-60fps' : ''}-x${result.multiplier}-tiktok-quality.mp4`;
   const playable = converted?.blob || currentFile;
   safeDownloadUrl = URL.createObjectURL(playable);
   safeDownload.href = safeDownloadUrl;
@@ -174,7 +178,7 @@ function showGhostOutput(result) {
   safeDownload.hidden = false;
   ghostButton.disabled = !sourceInfo || sourceInfo.fps > 60.1 || sourceInfo.fps < 23 || sourceInfo.codec !== 'H.264' || currentFile.size > 2 * 1024 * 1024 * 1024;
   if (converted) convertButton.disabled = false;
-  setStatus(`${converted ? `Verified ${converted.checked.width}×${converted.checked.height} at ${converted.checked.fps.toFixed(2)} fps, then applied ghost frames. ` : 'Ghost-frame experiment complete. '}${result.originalFrames.toLocaleString()} real frames, ${result.declaredFrames.toLocaleString()} declared samples. TikTok may stall while processing this file. If it does, use the playable download instead.`, 'error');
+  setStatus(`${converted ? `Verified ${converted.checked.width}×${converted.checked.height} at ${converted.checked.fps.toFixed(2)} fps, then applied ghost frames. ` : 'Ghost-frame experiment complete. '}${result.originalFrames.toLocaleString()} real frames, ${result.declaredFrames.toLocaleString()} declared samples (${result.multiplier}×). TikTok may stall while processing this file. If it does, use the playable download instead.`, 'error');
 }
 function choose(file) {
   stopConversion();
@@ -217,12 +221,13 @@ ghostButton.addEventListener('click', () => {
   resetDownload();
   ghostButton.disabled = true;
   setStatus('Applying the GitHub ghost-frame method locally. Keep this tab open…');
-  worker.postMessage({ action: 'ghost', file: currentFile });
+  worker.postMessage({ action: 'ghost', file: currentFile, options: ghostOptions() });
 });
 convertButton.addEventListener('click', () => {
   if (!currentFile || convertButton.disabled) return;
   resetDownload();
   const file = currentFile;
+  const options = ghostOptions();
   convertButton.disabled = true;
   cancelConvert.hidden = false;
   setStatus('Converting locally to 60 fps. Keep this tab open…');
@@ -248,7 +253,7 @@ convertButton.addEventListener('click', () => {
       convertButton.disabled = true;
       setStatus(`Conversion verified: ${data.checked.width}×${data.checked.height}, ${data.checked.fps.toFixed(2)} fps H.264. Applying ghost frames now…`);
       freshWorker();
-      worker.postMessage({ action: 'ghost', file: data.blob });
+      worker.postMessage({ action: 'ghost', file: data.blob, options });
     }
   };
   convertWorker.postMessage({ action: 'convert', file, bitrate: Number(bitrateSelect.value) });

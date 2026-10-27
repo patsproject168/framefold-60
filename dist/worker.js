@@ -10,7 +10,7 @@ self.onmessage = async ({ data }) => {
       const result = await prepareFile(data.file);
       self.postMessage({ ok: true, action: 'process', ...result });
     } else if (data.action === 'ghost') {
-      const result = await transformGhost(data.file);
+      const result = await transformGhost(data.file, data.options);
       self.postMessage({ ok: true, action: 'ghost', ...result });
     }
   } catch (error) {

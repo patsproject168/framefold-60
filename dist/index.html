@@ -59,8 +59,14 @@
               <code id="export-command">ffmpeg -i input-video -vf fps=60 -c:v libx264 -preset medium -b:v 20M -maxrate 24M -bufsize 48M -pix_fmt yuv420p -profile:v high -level:v 4.2 -c:a aac -b:a 192k -movflags +faststart output-60fps.mp4</code>
               <button id="copy-command" type="button" class="copy-button">Copy command <span>⧉</span></button>
             </div>
+            <div class="ghost-options">
+              <label class="bitrate-label" for="ghost-multiplier">Ghost-frame multiplier</label>
+              <select id="ghost-multiplier"><option value="2">2× · fewer ghost samples</option><option value="5">5×</option><option value="10" selected>10× · GitHub default</option><option value="15">15×</option></select>
+              <label class="bitrate-label" for="ghost-comment">Metadata comment (optional)</label>
+              <input id="ghost-comment" type="text" maxlength="80" value="TK8vY5VqBA6hUlo1yuGvNA" autocomplete="off" spellcheck="false">
+            </div>
             <div class="action-row"><button id="ghost" type="button" disabled>Apply tiktok-quality ghost frames <span>↗</span></button></div>
-            <p class="ghost-note">Experimental GitHub method · 10× declared samples · no re-encoding · up to 2 GB for compatible H.264 MP4. Its added samples contain no picture; TikTok may stall in processing or reject the post. Use the standard 60 fps MP4 if that happens.</p>
+            <p class="ghost-note">Experimental GitHub method · selected multiplier changes declared samples · no re-encoding · up to 2 GB for compatible H.264 MP4. Its added samples contain no picture; TikTok may stall in processing or reject the post at any multiplier. Use the standard 60 fps MP4 if that happens.</p>
             <div class="action-row"><button id="process" type="button" disabled>Prepare standard fast-start MP4 <span>↗</span></button></div>
             <p id="status" class="status" role="status" aria-live="polite">Choose a file to check its format.</p>
             <a id="download" class="download" hidden>Download original MP4 (unchanged) <span>↓</span></a>

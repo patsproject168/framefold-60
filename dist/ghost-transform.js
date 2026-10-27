@@ -75,8 +75,10 @@ async function topLevel(file) {
   return boxes;
 }
 
-export async function transformGhost(file) {
+export async function transformGhost(file, { multiplier = 10, comment = 'TK8vY5VqBA6hUlo1yuGvNA' } = {}) {
   need(file instanceof Blob && file.size >= 32 && file.size <= LIMIT, 'Ghost-frame mode supports MP4 files up to 2 GB.');
+  need(Number.isInteger(multiplier) && multiplier >= 2 && multiplier <= 15, 'Choose a ghost multiplier from 2× to 15×.');
+  need(typeof comment === 'string' && enc.encode(comment).length <= 128, 'Metadata comment must be at most 128 bytes.');
   const boxes = await topLevel(file);
   const moovs = boxes.filter(x => x.type === 'moov'), mdats = boxes.filter(x => x.type === 'mdat');
   need(moovs.length === 1 && mdats.length === 1 && !boxes.some(x => x.type === 'moof'), 'Requires one standard, unfragmented MP4.');
@@ -92,7 +94,7 @@ export async function transformGhost(file) {
   const vsc = stsc(b, child(b, vstbl, 'stsc'));
   const vts = stts(b, child(b, vstbl, 'stts'));
   need(vc.length > 0 && vts.length > 0 && vts[0][1] > 0 && vts.reduce((n, [c]) => n + c, 0) === vs.length, 'Invalid video timing.');
-  const count = vs.length, ghost = count * 9;
+  const count = vs.length, ghost = count * (multiplier - 1);
   need(count + ghost <= 200000, 'Too many ghost sample entries for browser processing.');
   const vmdhd = path(b, vt, ['mdia', 'mdhd']); need(vmdhd && b[vmdhd.p + 8] === 0, 'Requires version 0 media timing.');
   const scale = u32(b, vmdhd.p + 20), dur = u32(b, vmdhd.p + 24);
@@ -169,7 +171,7 @@ export async function transformGhost(file) {
   }
   const mvhd = new Uint8Array(bytes(b, child(b, moov, 'mvhd')));
   w32(mvhd, 24, at ? Math.max(u32(vTkhd, 28), audioDurMs) : u32(vTkhd, 28));
-  const udta = makeUdta('TK8vY5VqBA6hUlo1yuGvNA');
+  const udta = makeUdta(comment);
   const makeMoov = () => box('moov', mvhd, makeVideo(), makeAudio(), udta);
   const preliminary = makeMoov();
   const newDataStart = 32 + 8 + preliminary.length + 8;
@@ -182,5 +184,5 @@ export async function transformGhost(file) {
   const free = box('free');
   const mdatHeader = new Uint8Array(8); w32(mdatHeader, 0, mdat.size - removed + PAD.length); mdatHeader.set(ascii('mdat'), 4);
   const result = new Blob([ftyp, free, finalMoov, mdatHeader, file.slice(dataStart, first), firstNew, file.slice(first + firstSize, mdat.p + mdat.size), PAD], { type: 'video/mp4' });
-  return { blob: result, originalFrames: count, declaredFrames: count + ghost, ghostFrames: ghost, inputSize: file.size, outputSize: result.size };
+  return { blob: result, originalFrames: count, declaredFrames: count + ghost, ghostFrames: ghost, multiplier, inputSize: file.size, outputSize: result.size };
 }
