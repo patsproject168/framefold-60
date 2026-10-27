@@ -1,7 +1,7 @@
 // Browser port of BastienGimbert/tiktok-quality (MIT), reviewed commit
 // 5fc3907734a464c9c064233bfc3d341d8f4dbfdb. This deliberately produces
 // the same experimental ghost-sample container, without running Python remotely.
-const LIMIT = 250 * 1024 * 1024;
+const LIMIT = 2 * 1024 * 1024 * 1024;
 const PAD = Uint8Array.of(0, 0, 0, 4, 0, 0, 0, 0);
 const enc = new TextEncoder();
 const latin = new TextDecoder('latin1');
@@ -62,12 +62,28 @@ function makeUdta(comment) {
   return box('udta', box('meta', words(0), h, box('ilst', c)));
 }
 
+async function topLevel(file) {
+  const boxes = [];
+  for (let p = 0; p + 8 <= file.size;) {
+    need(boxes.length < 10000, 'Too many MP4 boxes.');
+    const header = new Uint8Array(await file.slice(p, p + 8).arrayBuffer());
+    const size = u32(header, 0), type = str(header.subarray(4, 8));
+    need(size >= 8 && p + size <= file.size, 'Invalid MP4 box size.');
+    boxes.push({ p, size, type });
+    p += size;
+  }
+  return boxes;
+}
+
 export async function transformGhost(file) {
-  need(file instanceof Blob && file.size >= 32 && file.size <= LIMIT, 'Ghost-frame mode supports MP4 files up to 250 MB.');
-  const b = new Uint8Array(await file.arrayBuffer());
-  const moov = scan(b, 'moov'), mdat = scan(b, 'mdat');
-  need(moov && mdat && !scan(b, 'moof'), 'Requires one standard, unfragmented MP4.');
-  need(!scan(b, 'mdat', mdat.p + mdat.size), 'Multiple media boxes are unsupported.');
+  need(file instanceof Blob && file.size >= 32 && file.size <= LIMIT, 'Ghost-frame mode supports MP4 files up to 2 GB.');
+  const boxes = await topLevel(file);
+  const moovs = boxes.filter(x => x.type === 'moov'), mdats = boxes.filter(x => x.type === 'mdat');
+  need(moovs.length === 1 && mdats.length === 1 && !boxes.some(x => x.type === 'moof'), 'Requires one standard, unfragmented MP4.');
+  const mdat = mdats[0];
+  need(moovs[0].size <= 64 * 1024 * 1024, 'MP4 metadata is too large.');
+  const b = new Uint8Array(await file.slice(moovs[0].p, moovs[0].p + moovs[0].size).arrayBuffer());
+  const moov = { p: 0, size: b.length };
   const vt = track(b, moov, 'vide'); need(vt, 'H.264 video track required.');
   const vstbl = path(b, vt, ['mdia', 'minf', 'stbl']); need(vstbl);
   need(!child(b, vstbl, 'co64'), '64-bit chunk offsets are unsupported by the source method.');
@@ -85,7 +101,8 @@ export async function transformGhost(file) {
   need(fps >= 23 && fps <= 60.1, 'Use a real 23–60 fps H.264 source for this experiment.');
   const first = vc[0], firstSize = vs[0], dataStart = mdat.p + 8;
   need(first >= dataStart && first + firstSize <= mdat.p + mdat.size, 'First video sample lies outside media data.');
-  const sample = b.subarray(first, first + firstSize), kept = [];
+  need(firstSize <= 64 * 1024 * 1024, 'First video sample is too large.');
+  const sample = new Uint8Array(await file.slice(first, first + firstSize).arrayBuffer()), kept = [];
   for (let p = 0; p + 4 <= sample.length;) {
     const n = u32(sample, p); if (p + 4 + n > sample.length) break;
     const t = sample[p + 4] & 31;
@@ -164,6 +181,6 @@ export async function transformGhost(file) {
   const ftyp = box('ftyp', ascii('isom'), words(512), ascii('isomiso2avc1mp41'));
   const free = box('free');
   const mdatHeader = new Uint8Array(8); w32(mdatHeader, 0, mdat.size - removed + PAD.length); mdatHeader.set(ascii('mdat'), 4);
-  const result = new Blob([ftyp, free, finalMoov, mdatHeader, b.subarray(dataStart, first), firstNew, b.subarray(first + firstSize, mdat.p + mdat.size), PAD], { type: 'video/mp4' });
+  const result = new Blob([ftyp, free, finalMoov, mdatHeader, file.slice(dataStart, first), firstNew, file.slice(first + firstSize, mdat.p + mdat.size), PAD], { type: 'video/mp4' });
   return { blob: result, originalFrames: count, declaredFrames: count + ghost, ghostFrames: ghost, inputSize: file.size, outputSize: result.size };
 }

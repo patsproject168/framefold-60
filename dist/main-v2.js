@@ -23,7 +23,7 @@ let pendingConverted = null;
 function setStatus(message, kind = '') { status.textContent = message; status.dataset.kind = kind; }
 function updateExportCommand() {
   const mbps = Number(bitrateSelect.value) / 1_000_000;
-  exportCommand.textContent = `ffmpeg -i input.mp4 -vf fps=60 -c:v libx264 -preset medium -b:v ${mbps}M -maxrate ${mbps * 1.2}M -bufsize ${mbps * 2.4}M -pix_fmt yuv420p -profile:v high -level:v 4.2 -c:a copy -movflags +faststart output-60fps.mp4`;
+  exportCommand.textContent = `ffmpeg -i input-video -vf fps=60 -c:v libx264 -preset medium -b:v ${mbps}M -maxrate ${mbps * 1.2}M -bufsize ${mbps * 2.4}M -pix_fmt yuv420p -profile:v high -level:v 4.2 -c:a aac -b:a 192k -movflags +faststart output-60fps.mp4`;
 }
 function resetDownload() {
   if (downloadUrl) URL.revokeObjectURL(downloadUrl);
@@ -42,7 +42,7 @@ function offerDownload(blob, suffix) {
   resetDownload();
   downloadUrl = URL.createObjectURL(blob);
   download.href = downloadUrl;
-  download.download = currentFile.name.replace(/\.mp4$/i, '') + suffix;
+  download.download = currentFile.name.replace(/\.[^.]+$/i, '') + suffix;
   download.innerHTML = suffix === '-60fps-tiktok-quality.mp4' ? 'Download converted + ghost-frame MP4 <span>↓</span>' :
     suffix === '-tiktok-quality.mp4' ? 'Download ghost-frame MP4 <span>↓</span>' :
     suffix === '-60fps.mp4' ? 'Download verified 60 fps MP4 <span>↓</span>' :
@@ -106,16 +106,16 @@ function showInspection(result) {
     info.append(list);
   }
   info.hidden = false;
-  exportHelp.hidden = result.fps <= 60.1;
+  exportHelp.hidden = result.codec === 'H.264' && result.fps >= 59 && result.fps <= 60.1;
   convertButton.disabled = currentFile.size > 250 * 1024 * 1024 ||
     typeof VideoDecoder === 'undefined' || typeof VideoEncoder === 'undefined';
   convertNote.textContent = currentFile.size > 250 * 1024 * 1024 ?
-    'This clip exceeds the 250 MB browser limit. Convert to landscape 60 fps with the free FFmpeg command below, then select that file here for the ghost-frame step.' :
+    'This clip exceeds the 250 MB browser conversion limit. Use the free FFmpeg command below, then select that file here for the ghost-frame step.' :
     'This runs both steps in order. Conversion is checked at real 60 fps before ghost frames are added. Your clip keeps its dimensions.';
   const suitable = result.fps >= 59 && result.fps <= 60.1 &&
     result.width >= 360 && result.height >= 360 && result.width <= 4096 && result.height <= 4096;
   processButton.disabled = !suitable;
-  ghostButton.disabled = result.codec !== 'H.264' || result.fps < 23 || result.fps > 60.1 || currentFile.size > 250 * 1024 * 1024;
+  ghostButton.disabled = result.codec !== 'H.264' || result.fps < 23 || result.fps > 60.1 || currentFile.size > 2 * 1024 * 1024 * 1024;
   processButton.innerHTML = result.faststart ? 'Download original MP4 (unchanged) <span>↗</span>' : 'Prepare fast-start MP4 <span>↗</span>';
   if (!suitable) {
     setStatus(result.fps > 60.1 ? 'Use the combined button above: conversion to 60 fps is verified before ghost frames are added.' :
@@ -125,6 +125,31 @@ function showInspection(result) {
     setStatus(result.faststart ? 'Your source is already fast-start. The download will be unchanged. This tool does not add ghost frames.' :
       'This tool will move MP4 metadata to the front without changing frames. It does not add ghost frames.', 'success');
   }
+}
+function inspectOtherVideo(file) {
+  exportHelp.hidden = false;
+  processButton.disabled = true;
+  ghostButton.disabled = true;
+  convertButton.disabled = true;
+  setStatus('Checking video format locally…');
+  const probe = new Worker('./convert-bundle.js', { type: 'module' });
+  probe.onerror = () => { probe.terminate(); if (file === currentFile) setStatus('Could not read this video in this browser. Use the FFmpeg command shown above.', 'error'); };
+  probe.onmessage = ({ data }) => {
+    probe.terminate();
+    if (file !== currentFile) return;
+    if (data.action === 'error') { setStatus(data.error, 'error'); return; }
+    sourceInfo = { width: data.width, height: data.height, codec: data.codec, fps: 0 };
+    info.replaceChildren(
+      line('span', 'info-label', 'VIDEO FOUND'),
+      line('strong', '', `${String(data.codec).toUpperCase()} · ${data.width}×${data.height}`),
+      line('small', '', `${data.duration ? data.duration.toFixed(1) + ' sec · ' : ''}Convert to 60 fps H.264 MP4 before ghost frames`),
+    );
+    convertButton.disabled = file.size > 250 * 1024 * 1024 || typeof VideoDecoder === 'undefined' || typeof VideoEncoder === 'undefined';
+    convertNote.textContent = convertButton.disabled ? 'This clip needs free FFmpeg conversion on your computer. Select the resulting MP4 here to apply ghost frames.' :
+      'This runs MP4 conversion and verifies real 60 fps before adding ghost frames. Your clip keeps its dimensions.';
+    setStatus(convertButton.disabled ? 'Use the FFmpeg command above, then select its MP4 output.' : 'Ready to convert to MP4, then apply ghost frames.');
+  };
+  probe.postMessage({ action: 'inspect', file });
 }
 function showOutput(result) {
   offerDownload(result.blob, result.changed ? '-faststart.mp4' : '-checked.mp4');
@@ -136,7 +161,7 @@ function showGhostOutput(result) {
   const converted = pendingConverted;
   pendingConverted = null;
   offerDownload(result.blob, converted ? '-60fps-tiktok-quality.mp4' : '-tiktok-quality.mp4');
-  ghostButton.disabled = !sourceInfo || sourceInfo.fps > 60.1 || sourceInfo.fps < 23 || sourceInfo.codec !== 'H.264';
+  ghostButton.disabled = !sourceInfo || sourceInfo.fps > 60.1 || sourceInfo.fps < 23 || sourceInfo.codec !== 'H.264' || currentFile.size > 2 * 1024 * 1024 * 1024;
   if (converted) convertButton.disabled = false;
   setStatus(`${converted ? `Verified ${converted.checked.width}×${converted.checked.height} at ${converted.checked.fps.toFixed(2)} fps, then applied the GitHub ghost-frame transform. ` : 'GitHub ghost-frame transform complete. '}${result.originalFrames.toLocaleString()} real frames, ${result.declaredFrames.toLocaleString()} declared samples. TikTok playback quality is not guaranteed.`, 'success');
 }
@@ -151,14 +176,18 @@ function choose(file) {
   ghostButton.disabled = true;
   currentFile = null;
   if (!file) { setStatus('Choose a file to check its format.'); return; }
-  if (!/\.mp4$/i.test(file.name) || (file.type && file.type !== 'video/mp4')) { setStatus('Choose an MP4 file.', 'error'); return; }
-  if (file.size > 2 * 1024 * 1024 * 1024 || file.size < 32) { setStatus('Choose an MP4 between 32 bytes and 2 GB.', 'error'); return; }
+  if (!/\.(mp4|m4v|mov|webm|mkv|avi|ts|mts|m2ts)$/i.test(file.name)) { setStatus('Choose a common video file such as MP4, MOV, WebM, MKV, AVI, or TS.', 'error'); return; }
+  if (file.size > 2 * 1024 * 1024 * 1024 || file.size < 32) { setStatus('Choose a video between 32 bytes and 2 GB.', 'error'); return; }
   currentFile = file;
   info.textContent = `${file.name} · ${(file.size / (1024 * 1024)).toFixed(1)} MB`;
   info.hidden = false;
-  setStatus('Checking MP4 structure locally…');
-  freshWorker();
-  worker.postMessage({ action: 'inspect', file });
+  if (/\.mp4$/i.test(file.name)) {
+    setStatus('Checking MP4 structure locally…');
+    freshWorker();
+    worker.postMessage({ action: 'inspect', file });
+  } else {
+    inspectOtherVideo(file);
+  }
 }
 freshWorker();
 fileInput.addEventListener('change', () => choose(fileInput.files[0]));
@@ -207,6 +236,7 @@ convertButton.addEventListener('click', () => {
       pendingConverted = { blob: data.blob, checked: data.checked };
       convertButton.disabled = true;
       setStatus(`Conversion verified: ${data.checked.width}×${data.checked.height}, ${data.checked.fps.toFixed(2)} fps H.264. Applying ghost frames now…`);
+      freshWorker();
       worker.postMessage({ action: 'ghost', file: data.blob });
     }
   };

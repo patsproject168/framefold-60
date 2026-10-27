@@ -1,4 +1,4 @@
-import { BlobSource, BufferTarget, Conversion, Input, MP4, Mp4OutputFormat, Output, Quality } from 'mediabunny';
+import { ALL_FORMATS, BlobSource, BufferTarget, Conversion, Input, Mp4OutputFormat, Output, Quality } from 'mediabunny';
 import { inspectFile } from '../dist/safe-processor.js';
 
 const MAX_CONVERT_BYTES = 250 * 1024 * 1024;
@@ -9,12 +9,27 @@ self.onmessage = async ({ data }) => {
     if (active) await active.cancel();
     return;
   }
+  if (data.action === 'inspect') {
+    try {
+      const input = new Input({ source: new BlobSource(data.file), formats: ALL_FORMATS });
+      const track = await input.getPrimaryVideoTrack();
+      if (!track) throw new Error('No supported video track was found.');
+      const [width, height, codec, duration] = await Promise.all([
+        track.getCodedWidth(), track.getCodedHeight(), track.getCodec(), input.getDurationFromMetadata([track]),
+      ]);
+      self.postMessage({ action: 'inspected', width, height, codec: codec || 'unknown', duration });
+      input.dispose();
+    } catch (error) {
+      self.postMessage({ action: 'error', error: error instanceof Error ? error.message : 'Could not read this video.' });
+    }
+    return;
+  }
   if (data.action !== 'convert') return;
   try {
     const file = data.file;
     const bitrate = data.bitrate;
     if (!file || file.size > MAX_CONVERT_BYTES || file.size < 32) {
-      throw new Error('Browser conversion supports MP4 clips up to 250 MB. Use the free FFmpeg command shown on the page for larger clips.');
+      throw new Error('Browser conversion supports clips up to 250 MB. Use the free FFmpeg command shown on the page for larger clips.');
     }
     if (![10_000_000, 20_000_000, 30_000_000].includes(bitrate)) {
       throw new Error('Choose a supported video bitrate.');
@@ -22,7 +37,7 @@ self.onmessage = async ({ data }) => {
     if (typeof VideoDecoder === 'undefined' || typeof VideoEncoder === 'undefined') {
       throw new Error('This browser does not support local video conversion. Use a recent Chrome or Edge, or the free FFmpeg command shown on the page.');
     }
-    const input = new Input({ source: new BlobSource(file), formats: [MP4] });
+    const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
     const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() });
     const conversion = await Conversion.init({
       input,

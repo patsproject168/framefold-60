@@ -429,6 +429,14 @@ var removeItem = (arr, item) => {
     arr.splice(index, 1);
   }
 };
+var findLast = (arr, predicate) => {
+  for (let i = arr.length - 1; i >= 0; i--) {
+    if (predicate(arr[i])) {
+      return arr[i];
+    }
+  }
+  return void 0;
+};
 var findLastIndex = (arr, predicate) => {
   for (let i = arr.length - 1; i >= 0; i--) {
     if (predicate(arr[i])) {
@@ -506,8 +514,19 @@ var roundToMultiple = (value, multiple) => {
 var roundToDivisor = (value, multiple) => {
   return Math.round(value * multiple) / multiple;
 };
+var floorToMultiple = (value, multiple) => {
+  return Math.floor(value / multiple) * multiple;
+};
 var floorToDivisor = (value, multiple) => {
   return Math.floor(value * multiple) / multiple;
+};
+var ilog = (x) => {
+  let ret = 0;
+  while (x) {
+    ret++;
+    x >>= 1;
+  }
+  return ret;
 };
 var popcount = (value) => {
   let count = 0;
@@ -613,6 +632,9 @@ var isThenable = (value) => {
   }
   return typeof value?.then === "function";
 };
+var coalesceIndex = (a, b) => {
+  return a !== -1 ? a : b;
+};
 var closedIntervalsOverlap = (startA, endA, startB, endB) => {
   return startA <= endB && startB <= endA;
 };
@@ -624,6 +646,19 @@ var keyValueIterator = function* (object) {
     }
     yield { key, value };
   }
+};
+var base64ToBytes = (base64) => {
+  let decoded;
+  try {
+    decoded = atob(base64);
+  } catch {
+    throw new Error("Invalid base64 string.");
+  }
+  const bytes2 = new Uint8Array(decoded.length);
+  for (let i = 0; i < decoded.length; i++) {
+    bytes2[i] = decoded.charCodeAt(i);
+  }
+  return bytes2;
 };
 var uint8ArraysAreEqual = (a, b) => {
   if (a.length !== b.length) {
@@ -641,6 +676,77 @@ var polyfillSymbolDispose = () => {
 };
 var isNumber = (x) => {
   return typeof x === "number" && !Number.isNaN(x);
+};
+var joinPaths = (basePath, relativePath) => {
+  if (relativePath.includes("://")) {
+    return relativePath;
+  }
+  if (basePath.includes("://")) {
+    const queryIndex = basePath.indexOf("?");
+    if (queryIndex !== -1) {
+      basePath = basePath.slice(0, queryIndex);
+    }
+  }
+  let result;
+  if (relativePath.startsWith("/")) {
+    const protocolIndex2 = basePath.indexOf("://");
+    if (protocolIndex2 === -1) {
+      result = relativePath;
+    } else {
+      const pathStart = basePath.indexOf("/", protocolIndex2 + 3);
+      if (pathStart === -1) {
+        result = basePath + relativePath;
+      } else {
+        result = basePath.slice(0, pathStart) + relativePath;
+      }
+    }
+  } else {
+    const lastSlash = basePath.lastIndexOf("/");
+    if (lastSlash === -1) {
+      result = relativePath;
+    } else {
+      result = basePath.slice(0, lastSlash + 1) + relativePath;
+    }
+  }
+  let prefix = "";
+  const protocolIndex = result.indexOf("://");
+  if (protocolIndex !== -1) {
+    const pathStart = result.indexOf("/", protocolIndex + 3);
+    if (pathStart !== -1) {
+      prefix = result.slice(0, pathStart);
+      result = result.slice(pathStart);
+    }
+  }
+  const segments = result.split("/");
+  const normalized = [];
+  for (const segment of segments) {
+    if (segment === "..") {
+      normalized.pop();
+    } else if (segment !== ".") {
+      normalized.push(segment);
+    }
+  }
+  return prefix + normalized.join("/");
+};
+var getQueryParameter = (path2, name) => {
+  const queryIndex = path2.indexOf("?");
+  if (queryIndex === -1) {
+    return null;
+  }
+  const fragmentIndex = path2.indexOf("#", queryIndex);
+  const query = path2.slice(queryIndex + 1, fragmentIndex === -1 ? void 0 : fragmentIndex);
+  for (const parameter of query.split("&")) {
+    const equalsIndex = parameter.indexOf("=");
+    const encodedName = equalsIndex === -1 ? parameter : parameter.slice(0, equalsIndex);
+    const encodedValue = equalsIndex === -1 ? "" : parameter.slice(equalsIndex + 1);
+    try {
+      if (decodeURIComponent(encodedName) === name) {
+        return decodeURIComponent(encodedValue);
+      }
+    } catch {
+    }
+  }
+  return null;
 };
 var arrayCount = (array, predicate) => {
   let count = 0;
@@ -2830,6 +2936,122 @@ var parseOpusIdentificationHeader = (bytes2) => {
     channelMappingTable
   };
 };
+var OPUS_FRAME_DURATION_TABLE = [
+  480,
+  960,
+  1920,
+  2880,
+  480,
+  960,
+  1920,
+  2880,
+  480,
+  960,
+  1920,
+  2880,
+  480,
+  960,
+  480,
+  960,
+  120,
+  240,
+  480,
+  960,
+  120,
+  240,
+  480,
+  960,
+  120,
+  240,
+  480,
+  960,
+  120,
+  240,
+  480,
+  960
+];
+var parseOpusTocByte = (packet) => {
+  const config = packet[0] >> 3;
+  const code = packet[0] & 3;
+  let frameCount;
+  if (code === 0) {
+    frameCount = 1;
+  } else if (code === 1 || code === 2) {
+    frameCount = 2;
+  } else {
+    frameCount = packet[1] & 63;
+  }
+  return {
+    durationInSamples: OPUS_FRAME_DURATION_TABLE[config] * frameCount
+  };
+};
+var parseModesFromVorbisSetupPacket = (setupHeader) => {
+  if (setupHeader.length < 7) {
+    throw new Error("Setup header is too short.");
+  }
+  if (setupHeader[0] !== 5) {
+    throw new Error("Wrong packet type in Setup header.");
+  }
+  const signature = String.fromCharCode(...setupHeader.slice(1, 7));
+  if (signature !== "vorbis") {
+    throw new Error("Invalid packet signature in Setup header.");
+  }
+  const bufSize = setupHeader.length;
+  const revBuffer = new Uint8Array(bufSize);
+  for (let i = 0; i < bufSize; i++) {
+    revBuffer[i] = setupHeader[bufSize - 1 - i];
+  }
+  const bitstream = new Bitstream(revBuffer);
+  let gotFramingBit = 0;
+  while (bitstream.getBitsLeft() > 97) {
+    if (bitstream.readBits(1) === 1) {
+      gotFramingBit = bitstream.pos;
+      break;
+    }
+  }
+  if (gotFramingBit === 0) {
+    throw new Error("Invalid Setup header: framing bit not found.");
+  }
+  let modeCount = 0;
+  let gotModeHeader = false;
+  let lastModeCount = 0;
+  while (bitstream.getBitsLeft() >= 97) {
+    const tempPos = bitstream.pos;
+    const a = bitstream.readBits(8);
+    const b = bitstream.readBits(16);
+    const c = bitstream.readBits(16);
+    if (a > 63 || b !== 0 || c !== 0) {
+      bitstream.pos = tempPos;
+      break;
+    }
+    bitstream.skipBits(1);
+    modeCount++;
+    if (modeCount > 64) {
+      break;
+    }
+    const bsClone = bitstream.clone();
+    const candidate = bsClone.readBits(6) + 1;
+    if (candidate === modeCount) {
+      gotModeHeader = true;
+      lastModeCount = modeCount;
+    }
+  }
+  if (!gotModeHeader) {
+    throw new Error("Invalid Setup header: mode header not found.");
+  }
+  if (lastModeCount > 63) {
+    throw new Error(`Unsupported mode count: ${lastModeCount}.`);
+  }
+  const finalModeCount = lastModeCount;
+  bitstream.pos = 0;
+  bitstream.skipBits(gotFramingBit);
+  const modeBlockflags = Array(finalModeCount).fill(0);
+  for (let i = finalModeCount - 1; i >= 0; i--) {
+    bitstream.skipBits(40);
+    modeBlockflags[i] = bitstream.readBits(1);
+  }
+  return { modeBlockflags };
+};
 var determineVideoPacketType = (codec, decoderConfig, packetData) => {
   switch (codec) {
     case "avc":
@@ -2973,6 +3195,188 @@ var FlacBlockType;
   FlacBlockType2[FlacBlockType2["VORBIS_COMMENT"] = 4] = "VORBIS_COMMENT";
   FlacBlockType2[FlacBlockType2["PICTURE"] = 6] = "PICTURE";
 })(FlacBlockType || (FlacBlockType = {}));
+var readVorbisComments = (bytes2, metadataTags) => {
+  const commentView = toDataView(bytes2);
+  let commentPos = 0;
+  if (bytes2.length < 4) {
+    return;
+  }
+  const vendorStringLength = commentView.getUint32(commentPos, true);
+  commentPos += 4;
+  const vendorString = textDecoder.decode(bytes2.subarray(commentPos, commentPos + vendorStringLength));
+  commentPos += vendorStringLength;
+  if (vendorStringLength > 0) {
+    metadataTags.raw ??= {};
+    metadataTags.raw["vendor"] ??= vendorString;
+  }
+  if (commentPos + 4 > bytes2.length) {
+    return;
+  }
+  const listLength = commentView.getUint32(commentPos, true);
+  commentPos += 4;
+  for (let i = 0; i < listLength; i++) {
+    if (commentPos + 4 > bytes2.length) {
+      break;
+    }
+    const stringLength = commentView.getUint32(commentPos, true);
+    commentPos += 4;
+    const string = textDecoder.decode(bytes2.subarray(commentPos, commentPos + stringLength));
+    commentPos += stringLength;
+    const separatorIndex = string.indexOf("=");
+    if (separatorIndex === -1) {
+      continue;
+    }
+    const key = string.slice(0, separatorIndex).toUpperCase();
+    const value = string.slice(separatorIndex + 1);
+    metadataTags.raw ??= {};
+    if (Array.isArray(metadataTags.raw[key])) {
+      metadataTags.raw[key].push(value);
+    } else if (typeof metadataTags.raw[key] === "string") {
+      metadataTags.raw[key] = [metadataTags.raw[key], value];
+    } else {
+      metadataTags.raw[key] ??= value;
+    }
+    switch (key) {
+      case "TITLE":
+        {
+          metadataTags.title ??= value;
+        }
+        ;
+        break;
+      case "DESCRIPTION":
+        {
+          metadataTags.description ??= value;
+        }
+        ;
+        break;
+      case "ARTIST":
+        {
+          metadataTags.artist ??= value;
+        }
+        ;
+        break;
+      case "ALBUM":
+        {
+          metadataTags.album ??= value;
+        }
+        ;
+        break;
+      case "ALBUMARTIST":
+        {
+          metadataTags.albumArtist ??= value;
+        }
+        ;
+        break;
+      case "COMMENT":
+        {
+          metadataTags.comment ??= value;
+        }
+        ;
+        break;
+      case "LYRICS":
+        {
+          metadataTags.lyrics ??= value;
+        }
+        ;
+        break;
+      case "TRACKNUMBER":
+        {
+          const parts = value.split("/");
+          const trackNum = Number.parseInt(parts[0], 10);
+          const tracksTotal = parts[1] && Number.parseInt(parts[1], 10);
+          if (Number.isInteger(trackNum) && trackNum > 0) {
+            metadataTags.trackNumber ??= trackNum;
+          }
+          if (tracksTotal && Number.isInteger(tracksTotal) && tracksTotal > 0) {
+            metadataTags.tracksTotal ??= tracksTotal;
+          }
+        }
+        ;
+        break;
+      case "TRACKTOTAL":
+        {
+          const tracksTotal = Number.parseInt(value, 10);
+          if (Number.isInteger(tracksTotal) && tracksTotal > 0) {
+            metadataTags.tracksTotal ??= tracksTotal;
+          }
+        }
+        ;
+        break;
+      case "DISCNUMBER":
+        {
+          const parts = value.split("/");
+          const discNum = Number.parseInt(parts[0], 10);
+          const discsTotal = parts[1] && Number.parseInt(parts[1], 10);
+          if (Number.isInteger(discNum) && discNum > 0) {
+            metadataTags.discNumber ??= discNum;
+          }
+          if (discsTotal && Number.isInteger(discsTotal) && discsTotal > 0) {
+            metadataTags.discsTotal ??= discsTotal;
+          }
+        }
+        ;
+        break;
+      case "DISCTOTAL":
+        {
+          const discsTotal = Number.parseInt(value, 10);
+          if (Number.isInteger(discsTotal) && discsTotal > 0) {
+            metadataTags.discsTotal ??= discsTotal;
+          }
+        }
+        ;
+        break;
+      case "DATE":
+        {
+          const date = new Date(value);
+          if (!Number.isNaN(date.getTime())) {
+            metadataTags.date ??= date;
+          }
+        }
+        ;
+        break;
+      case "BPM":
+        {
+          const bpm = Number.parseInt(value, 10);
+          if (Number.isInteger(bpm) && bpm > 0) {
+            metadataTags.beatsPerMinute ??= bpm;
+          }
+        }
+        ;
+        break;
+      case "GENRE":
+        {
+          metadataTags.genre ??= value;
+        }
+        ;
+        break;
+      case "METADATA_BLOCK_PICTURE":
+        {
+          try {
+            const decoded = base64ToBytes(value);
+            const view3 = toDataView(decoded);
+            const pictureType = view3.getUint32(0, false);
+            const mediaTypeLength = view3.getUint32(4, false);
+            const mediaType = textDecoder.decode(decoded.subarray(8, 8 + mediaTypeLength));
+            const descriptionLength = view3.getUint32(8 + mediaTypeLength, false);
+            const description = textDecoder.decode(decoded.subarray(12 + mediaTypeLength, 12 + mediaTypeLength + descriptionLength));
+            const dataLength = view3.getUint32(mediaTypeLength + descriptionLength + 28);
+            const data = decoded.subarray(mediaTypeLength + descriptionLength + 32, mediaTypeLength + descriptionLength + 32 + dataLength);
+            metadataTags.images ??= [];
+            metadataTags.images.push({
+              data,
+              mimeType: mediaType,
+              kind: pictureType === 3 ? "coverFront" : pictureType === 4 ? "coverBack" : "unknown",
+              name: void 0,
+              description: description || void 0
+            });
+          } catch {
+          }
+        }
+        ;
+        break;
+    }
+  }
+};
 var AC3_ACMOD_CHANNEL_COUNTS = [2, 1, 2, 3, 3, 4, 4, 5];
 var parseAc3SyncFrame = (data) => {
   if (data.length < 7) {
@@ -3125,6 +3529,7 @@ var AC3_FRAME_SIZES = [
   1394 * 2,
   1920 * 2
 ];
+var AC3_SAMPLES_PER_FRAME = 1536;
 var AC3_REGISTRATION_DESCRIPTOR = new Uint8Array([5, 4, 65, 67, 45, 51]);
 var EAC3_REGISTRATION_DESCRIPTOR = new Uint8Array([5, 4, 69, 65, 67, 51]);
 var EAC3_NUMBLKS_TABLE = [1, 2, 3, 6];
@@ -3254,6 +3659,7 @@ var getEac3ChannelCount = (config) => {
 var DTS_EXSS_SYNC_WORD = 1683496997;
 var DTS_CORE_FRAME_HEADER_SIZE = 18;
 var DTS_EXSS_HEADER_PREFIX_SIZE = 10;
+var DTS_EXSS_MAX_HEADER_SIZE = 4096;
 var DTS_PCM_BLOCK_SAMPLES = 32;
 var DTS_SPECIFIC_BOX_SIZE = 20;
 var DTS_SUBBAND_SAMPLES = 8;
@@ -4536,6 +4942,272 @@ var validateSubtitleMetadata = (metadata) => {
   }
 };
 
+// node_modules/mediabunny/dist/modules/shared/mp3-misc.js
+var MP3_FRAME_HEADER_SIZE = 4;
+var SAMPLING_RATES = [44100, 48e3, 32e3];
+var KILOBIT_RATES = [
+  // lowSamplingFrequency === 0
+  -1,
+  -1,
+  -1,
+  -1,
+  -1,
+  -1,
+  -1,
+  -1,
+  -1,
+  -1,
+  -1,
+  -1,
+  -1,
+  -1,
+  -1,
+  -1,
+  // layer = 0
+  -1,
+  32,
+  40,
+  48,
+  56,
+  64,
+  80,
+  96,
+  112,
+  128,
+  160,
+  192,
+  224,
+  256,
+  320,
+  -1,
+  // layer 1
+  -1,
+  32,
+  48,
+  56,
+  64,
+  80,
+  96,
+  112,
+  128,
+  160,
+  192,
+  224,
+  256,
+  320,
+  384,
+  -1,
+  // layer = 2
+  -1,
+  32,
+  64,
+  96,
+  128,
+  160,
+  192,
+  224,
+  256,
+  288,
+  320,
+  352,
+  384,
+  416,
+  448,
+  -1,
+  // layer = 3
+  // lowSamplingFrequency === 1
+  -1,
+  -1,
+  -1,
+  -1,
+  -1,
+  -1,
+  -1,
+  -1,
+  -1,
+  -1,
+  -1,
+  -1,
+  -1,
+  -1,
+  -1,
+  -1,
+  // layer = 0
+  -1,
+  8,
+  16,
+  24,
+  32,
+  40,
+  48,
+  56,
+  64,
+  80,
+  96,
+  112,
+  128,
+  144,
+  160,
+  -1,
+  // layer = 1
+  -1,
+  8,
+  16,
+  24,
+  32,
+  40,
+  48,
+  56,
+  64,
+  80,
+  96,
+  112,
+  128,
+  144,
+  160,
+  -1,
+  // layer = 2
+  -1,
+  32,
+  48,
+  56,
+  64,
+  80,
+  96,
+  112,
+  128,
+  144,
+  160,
+  176,
+  192,
+  224,
+  256,
+  -1
+  // layer = 3
+];
+var XING = 1483304551;
+var INFO = 1231971951;
+var computeMp3FrameSize = (lowSamplingFrequency, layer, bitrate, sampleRate, padding) => {
+  if (layer === 0) {
+    return 0;
+  } else if (layer === 1) {
+    return Math.floor(144 * bitrate / (sampleRate << lowSamplingFrequency)) + padding;
+  } else if (layer === 2) {
+    return Math.floor(144 * bitrate / sampleRate) + padding;
+  } else {
+    return (Math.floor(12 * bitrate / sampleRate) + padding) * 4;
+  }
+};
+var computeAverageMp3FrameSize = (lowSamplingFrequency, layer, bitrate, sampleRate) => {
+  if (layer === 0) {
+    return 0;
+  } else if (layer === 1) {
+    return 144 * bitrate / (sampleRate << lowSamplingFrequency);
+  } else if (layer === 2) {
+    return 144 * bitrate / sampleRate;
+  } else {
+    return 12 * bitrate / sampleRate * 4;
+  }
+};
+var getXingOffset = (mpegVersionId, channel) => {
+  return mpegVersionId === 3 ? channel === 3 ? 21 : 36 : channel === 3 ? 13 : 21;
+};
+var readMp3FrameHeader = (word, remainingBytes) => {
+  const firstByte = word >>> 24;
+  const secondByte = word >>> 16 & 255;
+  const thirdByte = word >>> 8 & 255;
+  const fourthByte = word & 255;
+  if (firstByte !== 255 && secondByte !== 255 && thirdByte !== 255 && fourthByte !== 255) {
+    return {
+      header: null,
+      bytesAdvanced: 4
+    };
+  }
+  if (firstByte !== 255) {
+    return { header: null, bytesAdvanced: 1 };
+  }
+  if ((secondByte & 224) !== 224) {
+    return { header: null, bytesAdvanced: 1 };
+  }
+  let lowSamplingFrequency = 0;
+  let mpeg25 = 0;
+  if (secondByte & 1 << 4) {
+    lowSamplingFrequency = secondByte & 1 << 3 ? 0 : 1;
+  } else {
+    lowSamplingFrequency = 1;
+    mpeg25 = 1;
+  }
+  const mpegVersionId = secondByte >> 3 & 3;
+  const layer = secondByte >> 1 & 3;
+  const bitrateIndex = thirdByte >> 4 & 15;
+  const frequencyIndex = (thirdByte >> 2 & 3) % 3;
+  const padding = thirdByte >> 1 & 1;
+  const channel = fourthByte >> 6 & 3;
+  const modeExtension = fourthByte >> 4 & 3;
+  const copyright = fourthByte >> 3 & 1;
+  const original = fourthByte >> 2 & 1;
+  const emphasis = fourthByte & 3;
+  const kilobitRate = KILOBIT_RATES[lowSamplingFrequency * 16 * 4 + layer * 16 + bitrateIndex];
+  if (kilobitRate === -1) {
+    return { header: null, bytesAdvanced: 1 };
+  }
+  const bitrate = kilobitRate * 1e3;
+  const sampleRate = SAMPLING_RATES[frequencyIndex] >> lowSamplingFrequency + mpeg25;
+  const frameLength = computeMp3FrameSize(lowSamplingFrequency, layer, bitrate, sampleRate, padding);
+  if (remainingBytes !== null && remainingBytes < frameLength) {
+    return { header: null, bytesAdvanced: 1 };
+  }
+  let audioSamplesInFrame;
+  if (mpegVersionId === 3) {
+    audioSamplesInFrame = layer === 3 ? 384 : 1152;
+  } else {
+    if (layer === 3) {
+      audioSamplesInFrame = 384;
+    } else if (layer === 2) {
+      audioSamplesInFrame = 1152;
+    } else {
+      audioSamplesInFrame = 576;
+    }
+  }
+  return {
+    header: {
+      totalSize: frameLength,
+      mpegVersionId,
+      lowSamplingFrequency,
+      layer,
+      bitrate,
+      frequencyIndex,
+      sampleRate,
+      channel,
+      modeExtension,
+      copyright,
+      original,
+      emphasis,
+      audioSamplesInFrame
+    },
+    bytesAdvanced: 1
+  };
+};
+var decodeSynchsafe = (synchsafed) => {
+  let mask = 2130706432;
+  let unsynchsafed = 0;
+  while (mask !== 0) {
+    unsynchsafed >>= 1;
+    unsynchsafed |= synchsafed & mask;
+    mask >>= 8;
+  }
+  return unsynchsafed;
+};
+var XingFlags;
+(function(XingFlags2) {
+  XingFlags2[XingFlags2["FrameCount"] = 1] = "FrameCount";
+  XingFlags2[XingFlags2["FileSize"] = 2] = "FileSize";
+  XingFlags2[XingFlags2["Toc"] = 4] = "Toc";
+})(XingFlags || (XingFlags = {}));
+var getMp3ChannelCount = (channel) => {
+  return channel === 3 ? 1 : 2;
+};
+
 // node_modules/mediabunny/dist/modules/src/demuxer.js
 var Demuxer = class {
   constructor(input) {
@@ -4995,6 +5667,56 @@ var Aes128CbcContext = class {
     this.iv[2] = temp2;
     this.iv[3] = temp3;
   }
+};
+var createAes128CbcDecryptStream = (reader, getInit, close) => {
+  let initted = false;
+  let pos = 0;
+  const CHUNK_SIZE = 2 ** 16;
+  const BLOCK_SIZE = 16;
+  const aesContext = new Aes128CbcContext();
+  return new ReadableStream({
+    pull: async (controller) => {
+      if (!initted) {
+        aesContext.init(await getInit());
+        initted = true;
+      }
+      const requestedLength = CHUNK_SIZE + BLOCK_SIZE;
+      let nextSlice = reader.requestSliceRange(pos, 0, requestedLength);
+      if (isThenable(nextSlice))
+        nextSlice = await nextSlice;
+      if (!nextSlice || nextSlice.length === 0) {
+        throw new Error("Invalid ciphertext.");
+      }
+      const sliceLength = nextSlice.length;
+      if (sliceLength % 16 !== 0) {
+        throw new Error("Invalid ciphertext.");
+      }
+      const bytesToRead = sliceLength === requestedLength ? sliceLength - BLOCK_SIZE : sliceLength;
+      const input = readBytes(nextSlice, bytesToRead);
+      const output = new Uint8Array(bytesToRead);
+      for (let i = 0; i < bytesToRead; i += 16) {
+        aesContext.in.set(input.subarray(i, i + 16));
+        aesContext.decrypt();
+        output.set(aesContext.out, i);
+      }
+      if (bytesToRead < sliceLength) {
+        controller.enqueue(output);
+        pos += bytesToRead;
+      } else {
+        const paddingLength = output[bytesToRead - 1];
+        if (paddingLength === 0 || paddingLength > 16) {
+          throw new Error("Invalid PKCS#7 padding. Incorrect key or corrupted data.");
+        }
+        const trimmedOutput = output.subarray(0, bytesToRead - paddingLength);
+        controller.enqueue(trimmedOutput);
+        controller.close();
+        close();
+      }
+    },
+    cancel: () => {
+      close();
+    }
+  });
 };
 
 // node_modules/mediabunny/dist/modules/src/isobmff/isobmff-demuxer.js
@@ -8240,4812 +8962,2064 @@ var collectCryptRanges = (subsamples, cryptByteBlock, skipByteBlock, dataLength)
   return ranges;
 };
 
-// node_modules/mediabunny/dist/modules/src/adts/adts-reader.js
-var MIN_ADTS_FRAME_HEADER_SIZE = 7;
-var MAX_ADTS_FRAME_HEADER_SIZE = 9;
-var readAdtsFrameHeader = (slice) => {
-  const startPos = slice.filePos;
-  if (slice.remainingLength < MIN_ADTS_FRAME_HEADER_SIZE) {
+// node_modules/mediabunny/dist/modules/src/matroska/ebml.js
+var EBMLId;
+(function(EBMLId2) {
+  EBMLId2[EBMLId2["EBML"] = 440786851] = "EBML";
+  EBMLId2[EBMLId2["EBMLVersion"] = 17030] = "EBMLVersion";
+  EBMLId2[EBMLId2["EBMLReadVersion"] = 17143] = "EBMLReadVersion";
+  EBMLId2[EBMLId2["EBMLMaxIDLength"] = 17138] = "EBMLMaxIDLength";
+  EBMLId2[EBMLId2["EBMLMaxSizeLength"] = 17139] = "EBMLMaxSizeLength";
+  EBMLId2[EBMLId2["DocType"] = 17026] = "DocType";
+  EBMLId2[EBMLId2["DocTypeVersion"] = 17031] = "DocTypeVersion";
+  EBMLId2[EBMLId2["DocTypeReadVersion"] = 17029] = "DocTypeReadVersion";
+  EBMLId2[EBMLId2["Void"] = 236] = "Void";
+  EBMLId2[EBMLId2["Segment"] = 408125543] = "Segment";
+  EBMLId2[EBMLId2["SeekHead"] = 290298740] = "SeekHead";
+  EBMLId2[EBMLId2["Seek"] = 19899] = "Seek";
+  EBMLId2[EBMLId2["SeekID"] = 21419] = "SeekID";
+  EBMLId2[EBMLId2["SeekPosition"] = 21420] = "SeekPosition";
+  EBMLId2[EBMLId2["Duration"] = 17545] = "Duration";
+  EBMLId2[EBMLId2["Info"] = 357149030] = "Info";
+  EBMLId2[EBMLId2["TimestampScale"] = 2807729] = "TimestampScale";
+  EBMLId2[EBMLId2["MuxingApp"] = 19840] = "MuxingApp";
+  EBMLId2[EBMLId2["WritingApp"] = 22337] = "WritingApp";
+  EBMLId2[EBMLId2["Tracks"] = 374648427] = "Tracks";
+  EBMLId2[EBMLId2["TrackEntry"] = 174] = "TrackEntry";
+  EBMLId2[EBMLId2["TrackNumber"] = 215] = "TrackNumber";
+  EBMLId2[EBMLId2["TrackUID"] = 29637] = "TrackUID";
+  EBMLId2[EBMLId2["TrackType"] = 131] = "TrackType";
+  EBMLId2[EBMLId2["FlagEnabled"] = 185] = "FlagEnabled";
+  EBMLId2[EBMLId2["FlagDefault"] = 136] = "FlagDefault";
+  EBMLId2[EBMLId2["FlagForced"] = 21930] = "FlagForced";
+  EBMLId2[EBMLId2["FlagOriginal"] = 21934] = "FlagOriginal";
+  EBMLId2[EBMLId2["FlagHearingImpaired"] = 21931] = "FlagHearingImpaired";
+  EBMLId2[EBMLId2["FlagVisualImpaired"] = 21932] = "FlagVisualImpaired";
+  EBMLId2[EBMLId2["FlagCommentary"] = 21935] = "FlagCommentary";
+  EBMLId2[EBMLId2["FlagLacing"] = 156] = "FlagLacing";
+  EBMLId2[EBMLId2["Name"] = 21358] = "Name";
+  EBMLId2[EBMLId2["Language"] = 2274716] = "Language";
+  EBMLId2[EBMLId2["LanguageBCP47"] = 2274717] = "LanguageBCP47";
+  EBMLId2[EBMLId2["CodecID"] = 134] = "CodecID";
+  EBMLId2[EBMLId2["CodecPrivate"] = 25506] = "CodecPrivate";
+  EBMLId2[EBMLId2["CodecDelay"] = 22186] = "CodecDelay";
+  EBMLId2[EBMLId2["SeekPreRoll"] = 22203] = "SeekPreRoll";
+  EBMLId2[EBMLId2["DefaultDuration"] = 2352003] = "DefaultDuration";
+  EBMLId2[EBMLId2["Video"] = 224] = "Video";
+  EBMLId2[EBMLId2["PixelWidth"] = 176] = "PixelWidth";
+  EBMLId2[EBMLId2["PixelHeight"] = 186] = "PixelHeight";
+  EBMLId2[EBMLId2["DisplayWidth"] = 21680] = "DisplayWidth";
+  EBMLId2[EBMLId2["DisplayHeight"] = 21690] = "DisplayHeight";
+  EBMLId2[EBMLId2["DisplayUnit"] = 21682] = "DisplayUnit";
+  EBMLId2[EBMLId2["AlphaMode"] = 21440] = "AlphaMode";
+  EBMLId2[EBMLId2["Audio"] = 225] = "Audio";
+  EBMLId2[EBMLId2["SamplingFrequency"] = 181] = "SamplingFrequency";
+  EBMLId2[EBMLId2["Channels"] = 159] = "Channels";
+  EBMLId2[EBMLId2["BitDepth"] = 25188] = "BitDepth";
+  EBMLId2[EBMLId2["SimpleBlock"] = 163] = "SimpleBlock";
+  EBMLId2[EBMLId2["BlockGroup"] = 160] = "BlockGroup";
+  EBMLId2[EBMLId2["Block"] = 161] = "Block";
+  EBMLId2[EBMLId2["BlockAdditions"] = 30113] = "BlockAdditions";
+  EBMLId2[EBMLId2["BlockMore"] = 166] = "BlockMore";
+  EBMLId2[EBMLId2["BlockAdditional"] = 165] = "BlockAdditional";
+  EBMLId2[EBMLId2["BlockAddID"] = 238] = "BlockAddID";
+  EBMLId2[EBMLId2["BlockDuration"] = 155] = "BlockDuration";
+  EBMLId2[EBMLId2["ReferenceBlock"] = 251] = "ReferenceBlock";
+  EBMLId2[EBMLId2["Cluster"] = 524531317] = "Cluster";
+  EBMLId2[EBMLId2["Timestamp"] = 231] = "Timestamp";
+  EBMLId2[EBMLId2["Cues"] = 475249515] = "Cues";
+  EBMLId2[EBMLId2["CuePoint"] = 187] = "CuePoint";
+  EBMLId2[EBMLId2["CueTime"] = 179] = "CueTime";
+  EBMLId2[EBMLId2["CueTrackPositions"] = 183] = "CueTrackPositions";
+  EBMLId2[EBMLId2["CueTrack"] = 247] = "CueTrack";
+  EBMLId2[EBMLId2["CueClusterPosition"] = 241] = "CueClusterPosition";
+  EBMLId2[EBMLId2["Colour"] = 21936] = "Colour";
+  EBMLId2[EBMLId2["MatrixCoefficients"] = 21937] = "MatrixCoefficients";
+  EBMLId2[EBMLId2["TransferCharacteristics"] = 21946] = "TransferCharacteristics";
+  EBMLId2[EBMLId2["Primaries"] = 21947] = "Primaries";
+  EBMLId2[EBMLId2["Range"] = 21945] = "Range";
+  EBMLId2[EBMLId2["Projection"] = 30320] = "Projection";
+  EBMLId2[EBMLId2["ProjectionType"] = 30321] = "ProjectionType";
+  EBMLId2[EBMLId2["ProjectionPoseYaw"] = 30323] = "ProjectionPoseYaw";
+  EBMLId2[EBMLId2["ProjectionPosePitch"] = 30324] = "ProjectionPosePitch";
+  EBMLId2[EBMLId2["ProjectionPoseRoll"] = 30325] = "ProjectionPoseRoll";
+  EBMLId2[EBMLId2["Attachments"] = 423732329] = "Attachments";
+  EBMLId2[EBMLId2["AttachedFile"] = 24999] = "AttachedFile";
+  EBMLId2[EBMLId2["FileDescription"] = 18046] = "FileDescription";
+  EBMLId2[EBMLId2["FileName"] = 18030] = "FileName";
+  EBMLId2[EBMLId2["FileMediaType"] = 18016] = "FileMediaType";
+  EBMLId2[EBMLId2["FileData"] = 18012] = "FileData";
+  EBMLId2[EBMLId2["FileUID"] = 18094] = "FileUID";
+  EBMLId2[EBMLId2["Chapters"] = 272869232] = "Chapters";
+  EBMLId2[EBMLId2["Tags"] = 307544935] = "Tags";
+  EBMLId2[EBMLId2["Tag"] = 29555] = "Tag";
+  EBMLId2[EBMLId2["Targets"] = 25536] = "Targets";
+  EBMLId2[EBMLId2["TargetTypeValue"] = 26826] = "TargetTypeValue";
+  EBMLId2[EBMLId2["TargetType"] = 25546] = "TargetType";
+  EBMLId2[EBMLId2["TagTrackUID"] = 25541] = "TagTrackUID";
+  EBMLId2[EBMLId2["TagEditionUID"] = 25545] = "TagEditionUID";
+  EBMLId2[EBMLId2["TagChapterUID"] = 25540] = "TagChapterUID";
+  EBMLId2[EBMLId2["TagAttachmentUID"] = 25542] = "TagAttachmentUID";
+  EBMLId2[EBMLId2["SimpleTag"] = 26568] = "SimpleTag";
+  EBMLId2[EBMLId2["TagName"] = 17827] = "TagName";
+  EBMLId2[EBMLId2["TagLanguage"] = 17530] = "TagLanguage";
+  EBMLId2[EBMLId2["TagString"] = 17543] = "TagString";
+  EBMLId2[EBMLId2["TagBinary"] = 17541] = "TagBinary";
+  EBMLId2[EBMLId2["ContentEncodings"] = 28032] = "ContentEncodings";
+  EBMLId2[EBMLId2["ContentEncoding"] = 25152] = "ContentEncoding";
+  EBMLId2[EBMLId2["ContentEncodingOrder"] = 20529] = "ContentEncodingOrder";
+  EBMLId2[EBMLId2["ContentEncodingScope"] = 20530] = "ContentEncodingScope";
+  EBMLId2[EBMLId2["ContentCompression"] = 20532] = "ContentCompression";
+  EBMLId2[EBMLId2["ContentCompAlgo"] = 16980] = "ContentCompAlgo";
+  EBMLId2[EBMLId2["ContentCompSettings"] = 16981] = "ContentCompSettings";
+  EBMLId2[EBMLId2["ContentEncryption"] = 20533] = "ContentEncryption";
+})(EBMLId || (EBMLId = {}));
+var LEVEL_0_EBML_IDS = [
+  EBMLId.EBML,
+  EBMLId.Segment
+];
+var LEVEL_1_EBML_IDS = [
+  EBMLId.SeekHead,
+  EBMLId.Info,
+  EBMLId.Cluster,
+  EBMLId.Tracks,
+  EBMLId.Cues,
+  EBMLId.Attachments,
+  EBMLId.Chapters,
+  EBMLId.Tags
+];
+var LEVEL_0_AND_1_EBML_IDS = [
+  ...LEVEL_0_EBML_IDS,
+  ...LEVEL_1_EBML_IDS
+];
+var MAX_VAR_INT_SIZE = 8;
+var MIN_HEADER_SIZE = 2;
+var MAX_HEADER_SIZE = 2 * MAX_VAR_INT_SIZE;
+var readVarIntSize = (slice) => {
+  if (slice.remainingLength < 1) {
     return null;
   }
-  const bytes2 = readBytes(slice, MIN_ADTS_FRAME_HEADER_SIZE);
-  const bitstream = new Bitstream(bytes2);
-  const syncword = bitstream.readBits(12);
-  if (syncword !== 4095) {
+  const firstByte = readU8(slice);
+  slice.skip(-1);
+  if (firstByte === 0) {
     return null;
   }
-  bitstream.skipBits(1);
-  const layer = bitstream.readBits(2);
-  if (layer !== 0) {
+  let width = 1;
+  let mask = 128;
+  while ((firstByte & mask) === 0) {
+    width++;
+    mask >>= 1;
+  }
+  if (slice.remainingLength < width) {
     return null;
   }
-  const protectionAbsence = bitstream.readBits(1);
-  const objectType = bitstream.readBits(2) + 1;
-  const samplingFrequencyIndex = bitstream.readBits(4);
-  if (samplingFrequencyIndex >= aacFrequencyTable.length) {
+  return width;
+};
+var readVarInt = (slice) => {
+  if (slice.remainingLength < 1) {
     return null;
   }
-  bitstream.skipBits(1);
-  const channelConfiguration = bitstream.readBits(3);
-  if (channelConfiguration === 0) {
-    throw new Error("ADTS frames with channel configuration 0 are not supported.");
-  }
-  bitstream.skipBits(1);
-  bitstream.skipBits(1);
-  bitstream.skipBits(1);
-  bitstream.skipBits(1);
-  const frameLength = bitstream.readBits(13);
-  bitstream.skipBits(11);
-  const numberOfAacFrames = bitstream.readBits(2) + 1;
-  if (numberOfAacFrames !== 1) {
-    throw new Error("ADTS frames with more than one AAC frame are not supported.");
-  }
-  let crcCheck = null;
-  if (protectionAbsence === 0) {
-    if (slice.remainingLength < 2) {
-      return null;
-    }
-    crcCheck = readU16Be(slice);
-  }
-  if (frameLength < slice.filePos - startPos) {
+  const firstByte = readU8(slice);
+  if (firstByte === 0) {
     return null;
   }
-  return {
-    objectType,
-    samplingFrequencyIndex,
-    channelConfiguration,
-    frameLength,
-    numberOfAacFrames,
-    crcCheck,
-    startPos
-  };
-};
-
-// node_modules/mediabunny/dist/modules/src/source.js
-polyfillSymbolDispose();
-var DEFAULT_MIN_READ_POSITION = 0;
-var DEFAULT_MAX_READ_POSITION = Infinity;
-var sourceFinalizationRegistry = null;
-if (typeof FinalizationRegistry !== "undefined") {
-  sourceFinalizationRegistry = new FinalizationRegistry((cleanup) => {
-    cleanup();
-  });
-}
-var Source = class extends EventEmitter {
-  constructor() {
-    super();
-    this._disposed = false;
-    this._refCount = 0;
-    this._usedForHls = false;
-    this._refFinalizationRegistry = null;
-    this._sizePromise = null;
-    this.onread = null;
-    if (typeof FinalizationRegistry !== "undefined") {
-      this._refFinalizationRegistry = new FinalizationRegistry((source) => {
-        source._decrementRefCount();
-      });
-    }
+  let width = 1;
+  let mask = 1 << 7;
+  while ((firstByte & mask) === 0) {
+    width++;
+    mask >>= 1;
   }
-  /**
-   * Resolves with the total size of the file in bytes. This function is memoized, meaning only the first call
-   * will retrieve the size.
-   *
-   * Returns null if the source is unsized.
-   */
-  async getSizeOrNull() {
-    if (this._disposed) {
-      throw new InputDisposedError();
-    }
-    return this._sizePromise ??= (async () => {
-      let size = this._getFileSize();
-      if (size !== void 0) {
-        return size;
-      }
-      await this._read(0, 1, DEFAULT_MIN_READ_POSITION, DEFAULT_MAX_READ_POSITION);
-      size = this._getFileSize();
-      assert(size !== void 0);
-      return size;
-    })();
+  if (slice.remainingLength < width - 1) {
+    return null;
   }
-  /**
-   * Resolves with the total size of the file in bytes. This function is memoized, meaning only the first call
-   * will retrieve the size.
-   *
-   * Throws an error if the source is unsized.
-   */
-  async getSize() {
-    if (this._disposed) {
-      throw new InputDisposedError();
-    }
-    const result = await this.getSizeOrNull();
-    if (result === null) {
-      throw new Error("Cannot determine the size of an unsized source.");
-    }
-    return result;
-  }
-  /**
-   * Returns a new {@link RangedSource} that maps data onto this source using the given offset and length. If a length
-   * is not provided, the ranged source spans until the end of this source's data.
-   *
-   * Useful for reading files that are embedded within larger files.
-   */
-  slice(offset, length) {
-    if (!Number.isInteger(offset) || offset < 0) {
-      throw new TypeError("offset must be a non-negative integer.");
-    }
-    if (length !== void 0 && (!Number.isInteger(length) || length < 0)) {
-      throw new TypeError("length, when provided, must be a non-negative integer.");
-    }
-    return new RangedSource(this, offset, length);
-  }
-  /** @internal */
-  _dispatchRead(start, end) {
-    this.onread?.(start, end);
-    this._emit("read", { start, end });
-  }
-  /**
-   * Creates a new `SourceRef` pointing to this source. You are expected to call `.free()` on said `SourceRef` when
-   * you're done with it.
-   */
-  ref() {
-    return new SourceRef(this);
-  }
-  /** @internal */
-  _incrementRefCount() {
-    this._refCount++;
-  }
-  /** @internal */
-  _decrementRefCount() {
-    this._refCount--;
-    if (this._refCount === 0) {
-      this._dispose();
-      this._disposed = true;
-    }
-  }
-};
-var SourceRef = class {
-  /** @internal */
-  constructor(source) {
-    this._freed = false;
-    if (source._disposed) {
-      throw new Error("Cannot ref a disposed source.");
-    }
-    source._incrementRefCount();
-    source._refFinalizationRegistry?.register(this, source, this);
-    this._source = source;
-  }
-  /** The {@link Source} this ref references. Accessing this field throws an error after having freed the ref. */
-  get source() {
-    if (!this._source) {
-      throw new Error("Can't get source; ref has already been freed.");
-    }
-    return this._source;
-  }
-  /** Whether or not this reference has been freed via {@link SourceRef.free}. */
-  get freed() {
-    return this._freed;
-  }
-  /**
-   * Frees the ref, decrementing the source's internal reference count. If the source's internal reference count
-   * reaches zero, it gets disposed. To catch bugs, this method throws if the ref is already freed.
-   */
-  free() {
-    if (this._freed) {
-      throw new Error("Illegal operation: double free on SourceRef.");
-    }
-    const source = this.source;
-    assert(source._refCount > 0);
-    source._decrementRefCount();
-    source._refFinalizationRegistry?.unregister(this);
-    this._freed = true;
-    this._source = null;
-  }
-  /**
-   * Calls {@link SourceRef.free}.
-   */
-  [Symbol.dispose]() {
-    if (!this.freed) {
-      this.free();
-    }
-  }
-};
-var PathedSource = class extends Source {
-  constructor(rootPath, requestHandler) {
-    if (typeof rootPath !== "string") {
-      throw new TypeError("rootPath must be a string.");
-    }
-    if (typeof requestHandler !== "function") {
-      throw new TypeError("requestHandler must be a function.");
-    }
-    super();
-    this.rootPath = rootPath;
-    this.requestHandler = requestHandler;
-  }
-  /** @internal */
-  _resolveRequest(request) {
-    const result = this.requestHandler(request);
-    const handle = (result2) => {
-      if (!(result2 instanceof Source || result2 instanceof SourceRef)) {
-        throw new TypeError("requestHandler must return or resolve to a Source or SourceRef.");
-      }
-      const ref = result2 instanceof Source ? result2.ref() : result2;
-      ref.source._usedForHls ||= this._usedForHls;
-      return ref;
-    };
-    if (isThenable(result)) {
-      return result.then(handle);
-    } else {
-      return handle(result);
-    }
-  }
-};
-var sourceRequestsAreEqual = (a, b) => {
-  return a.path === b.path;
-};
-var blobReaderRegistry = typeof FinalizationRegistry !== "undefined" ? new FinalizationRegistry((reader) => {
-  void reader.cancel().catch(() => {
-  });
-}) : null;
-var BlobSource = class extends Source {
-  /**
-   * Creates a new {@link BlobSource} backed by the specified
-   * [`Blob`](https://developer.mozilla.org/en-US/docs/Web/API/Blob).
-   */
-  constructor(blob, options = {}) {
-    if (!(blob instanceof Blob)) {
-      throw new TypeError("blob must be a Blob.");
-    }
-    if (!options || typeof options !== "object") {
-      throw new TypeError("options must be an object.");
-    }
-    if (options.maxCacheSize !== void 0 && (!isNumber(options.maxCacheSize) || options.maxCacheSize < 0)) {
-      throw new TypeError("options.maxCacheSize, when provided, must be a non-negative number.");
-    }
-    if (options.useStreamReader !== void 0 && typeof options.useStreamReader !== "boolean") {
-      throw new TypeError("options.useStreamReader, when provided, must be a boolean.");
-    }
-    if (options.handleUnhandledError !== void 0 && typeof options.handleUnhandledError !== "function") {
-      throw new TypeError("options.handleUnhandledError, when provided, must be a function.");
-    }
-    super();
-    this._readers = /* @__PURE__ */ new WeakMap();
-    this._blob = blob;
-    this._options = options;
-    this._orchestrator = new ReadOrchestrator({
-      maxCacheSize: options.maxCacheSize ?? 8 * 2 ** 20,
-      maxWorkerCount: 4,
-      runWorker: this._runWorker.bind(this),
-      onIdleWorkerRemoved: (worker) => {
-        const reader = this._readers.get(worker);
-        if (reader) {
-          this._readers.delete(worker);
-          blobReaderRegistry?.unregister(worker);
-          void reader.cancel().catch(() => {
-          });
-        }
-      },
-      prefetchProfile: PREFETCH_PROFILES.fileSystem,
-      handleUnhandledError: options.handleUnhandledError
-    });
-    this._orchestrator.fileSize = blob.size;
-  }
-  /** @internal */
-  _getFileSize() {
-    return this._orchestrator.fileSize;
-  }
-  /** @internal */
-  _read(start, end, minReadPosition, maxReadPosition) {
-    return this._orchestrator.read(start, end, minReadPosition, maxReadPosition);
-  }
-  /** @internal */
-  async _runWorker(worker) {
-    assert(worker.strictTarget);
-    let reader = this._readers.get(worker);
-    if (reader === void 0) {
-      if ("stream" in this._blob && !isWebKit() && this._options.useStreamReader !== false) {
-        const slice = this._blob.slice(worker.currentPos);
-        reader = slice.stream().getReader();
-        blobReaderRegistry?.register(worker, reader, worker);
-      } else {
-        reader = null;
-      }
-      this._readers.set(worker, reader);
-    }
-    while (worker.currentPos < worker.targetPos && !worker.aborted) {
-      if (reader) {
-        const { done, value } = await reader.read();
-        if (done) {
-          this._orchestrator.onWorkerFinished(worker);
-          throw new Error("Blob reader stopped unexpectedly before all requested data was read.");
-        }
-        if (worker.aborted) {
-          break;
-        }
-        this._dispatchRead(worker.currentPos, worker.currentPos + value.length);
-        this._orchestrator.supplyWorkerData(worker, value);
-      } else {
-        const data = await this._blob.slice(worker.currentPos, worker.targetPos).arrayBuffer();
-        if (worker.aborted) {
-          break;
-        }
-        this._dispatchRead(worker.currentPos, worker.currentPos + data.byteLength);
-        this._orchestrator.supplyWorkerData(worker, new Uint8Array(data));
-      }
-    }
-    this._orchestrator.signalWorkerStoppedRunning(worker);
-    if (worker.aborted) {
-      await reader?.cancel().catch(() => {
-      });
-    }
-  }
-  /** @internal */
-  _dispose() {
-    this._orchestrator.dispose();
-  }
-};
-var URL_SOURCE_MIN_LOAD_AMOUNT = 0.5 * 2 ** 20;
-var PREFETCH_PROFILES = {
-  none: (start, end) => ({ start, end }),
-  fileSystem: (start, end) => {
-    const padding = 2 ** 16;
-    start = Math.floor((start - padding) / padding) * padding;
-    end = Math.ceil((end + padding) / padding) * padding;
-    return { start, end };
-  },
-  network: (start, end, workers) => {
-    const paddingStart = 2 ** 16;
-    start = Math.max(0, Math.floor((start - paddingStart) / paddingStart) * paddingStart);
-    for (const worker of workers) {
-      const maxExtensionAmount = 8 * 2 ** 20;
-      const thresholdPoint = Math.max((worker.startPos + worker.targetPos) / 2, worker.targetPos - maxExtensionAmount);
-      if (closedIntervalsOverlap(start, end, thresholdPoint, worker.targetPos)) {
-        const size = worker.targetPos - worker.startPos;
-        const a = Math.ceil((size + 1) / maxExtensionAmount) * maxExtensionAmount;
-        const b = 2 ** Math.ceil(Math.log2(size + 1));
-        const extent = Math.min(b, a);
-        end = Math.max(end, worker.startPos + extent);
-      }
-    }
-    end = Math.max(end, start + URL_SOURCE_MIN_LOAD_AMOUNT);
-    return {
-      start,
-      end
-    };
-  }
-};
-var ReadOrchestrator = class {
-  constructor(options) {
-    this.options = options;
-    this.fileSize = null;
-    this.nextAge = 0;
-    this.workers = [];
-    this.cache = [];
-    this.currentCacheSize = 0;
-    this.disposed = false;
-    this.queuedReads = [];
-  }
-  read(innerStart, innerEnd, minReadPosition, maxReadPosition) {
-    assert(!this.disposed);
-    const prefetchRange = this.options.prefetchProfile(innerStart, innerEnd, this.workers);
-    const outerStart = Math.max(prefetchRange.start, minReadPosition);
-    const outerEnd = Math.min(prefetchRange.end, this.fileSize ?? Infinity, maxReadPosition);
-    assert(outerStart <= innerStart && innerEnd <= outerEnd);
-    let result = null;
-    const innerCacheStartIndex = binarySearchLessOrEqual(this.cache, innerStart, (x) => x.start);
-    const innerStartEntry = innerCacheStartIndex !== -1 ? this.cache[innerCacheStartIndex] : null;
-    if (innerStartEntry && innerStartEntry.start <= innerStart && innerEnd <= innerStartEntry.end) {
-      innerStartEntry.age = this.nextAge++;
-      result = {
-        bytes: innerStartEntry.bytes,
-        view: innerStartEntry.view,
-        offset: innerStartEntry.start
-      };
-    }
-    const outerCacheStartIndex = binarySearchLessOrEqual(this.cache, outerStart, (x) => x.start);
-    const bytes2 = result ? null : new Uint8Array(innerEnd - innerStart);
-    let contiguousBytesWriteEnd = 0;
-    let lastEnd = outerStart;
-    const outerHoles = [];
-    if (outerCacheStartIndex !== -1) {
-      for (let i = outerCacheStartIndex; i < this.cache.length; i++) {
-        const entry = this.cache[i];
-        if (entry.start >= outerEnd) {
-          break;
-        }
-        if (entry.end <= outerStart) {
-          continue;
-        }
-        const cappedOuterStart = Math.max(outerStart, entry.start);
-        const cappedOuterEnd = Math.min(outerEnd, entry.end);
-        assert(cappedOuterStart <= cappedOuterEnd);
-        if (lastEnd < cappedOuterStart) {
-          outerHoles.push({ start: lastEnd, end: cappedOuterStart });
-        }
-        lastEnd = cappedOuterEnd;
-        if (bytes2) {
-          const cappedInnerStart = Math.max(innerStart, entry.start);
-          const cappedInnerEnd = Math.min(innerEnd, entry.end);
-          if (cappedInnerStart < cappedInnerEnd) {
-            const relativeOffset = cappedInnerStart - innerStart;
-            bytes2.set(entry.bytes.subarray(cappedInnerStart - entry.start, cappedInnerEnd - entry.start), relativeOffset);
-            if (relativeOffset === contiguousBytesWriteEnd) {
-              contiguousBytesWriteEnd = cappedInnerEnd - innerStart;
-            }
-          }
-        }
-        entry.age = this.nextAge++;
-      }
-      if (lastEnd < outerEnd) {
-        outerHoles.push({ start: lastEnd, end: outerEnd });
-      }
-    } else {
-      outerHoles.push({ start: outerStart, end: outerEnd });
-    }
-    if (bytes2 && contiguousBytesWriteEnd >= bytes2.length) {
-      result = {
-        bytes: bytes2,
-        view: toDataView(bytes2),
-        offset: innerStart
-      };
-    }
-    if (outerHoles.length === 0) {
-      assert(result);
-      return result;
-    }
-    const { promise, resolve, reject } = promiseWithResolvers();
-    const innerHoles = [];
-    for (const outerHole of outerHoles) {
-      const cappedStart = Math.max(innerStart, outerHole.start);
-      const cappedEnd = Math.min(innerEnd, outerHole.end);
-      if (cappedStart === outerHole.start && cappedEnd === outerHole.end) {
-        innerHoles.push(outerHole);
-      } else if (cappedStart < cappedEnd) {
-        innerHoles.push({ start: cappedStart, end: cappedEnd });
-      }
-    }
-    const pendingSlice = bytes2 && {
-      start: innerStart,
-      bytes: bytes2,
-      holes: innerHoles,
-      resolve,
-      reject
-    };
-    outer: for (const outerHole of outerHoles) {
-      for (const worker of this.workers) {
-        const addedToWorker = this.checkHoleAgainstWorker(worker, outerHole, pendingSlice ? [pendingSlice] : []);
-        if (addedToWorker) {
-          this.checkQueuedReadsAgainstWorker(worker);
-          continue outer;
-        }
-      }
-      const strictTarget = outerHole.end < outerEnd || this.fileSize !== null;
-      const newWorker = this.createWorker(outerHole.start, outerHole.end, strictTarget);
-      if (newWorker) {
-        if (pendingSlice) {
-          newWorker.pendingSlices = [pendingSlice];
-        }
-        this.runWorker(newWorker);
-      } else {
-        let index = binarySearchLessOrEqual(this.queuedReads, outerHole.start, (x) => x.hole.start);
-        let entry = index !== -1 ? this.queuedReads[index] : null;
-        if (entry && outerHole.start <= entry.hole.end) {
-          entry.hole.end = Math.max(entry.hole.end, outerHole.end);
-          entry.strictTarget &&= strictTarget;
-          if (pendingSlice) {
-            entry.pendingSlices.push(pendingSlice);
-          }
-        } else {
-          index++;
-          entry = {
-            hole: {
-              // Clone the hole because it might be mutated later
-              start: outerHole.start,
-              end: outerHole.end
-            },
-            strictTarget,
-            pendingSlices: pendingSlice ? [pendingSlice] : [],
-            age: this.nextAge++
-          };
-          this.queuedReads.splice(index, 0, entry);
-        }
-        while (index + 1 < this.queuedReads.length) {
-          const nextEntry = this.queuedReads[index + 1];
-          if (nextEntry.hole.start > entry.hole.end) {
-            break;
-          }
-          entry.hole.end = Math.max(entry.hole.end, nextEntry.hole.end);
-          entry.pendingSlices.push(...nextEntry.pendingSlices);
-          entry.strictTarget &&= nextEntry.strictTarget;
-          entry.age = Math.min(entry.age, nextEntry.age);
-          this.queuedReads.splice(index + 1, 1);
-        }
-      }
-    }
-    if (!result) {
-      assert(bytes2);
-      result = promise.then((bytes3) => bytes3 && {
-        bytes: bytes3,
-        view: toDataView(bytes3),
-        offset: innerStart
-      });
-    } else {
-      promise.catch((error) => {
-        if (this.disposed) {
-          return;
-        }
-        if (this.options.handleUnhandledError) {
-          this.options.handleUnhandledError(error);
-        } else {
-          throw error;
-        }
-      });
-    }
-    return result;
-  }
-  checkHoleAgainstWorker(worker, hole, pendingSlices) {
-    const gapTolerance = 2 ** 17;
-    if (closedIntervalsOverlap(hole.start - gapTolerance, hole.start, worker.currentPos, worker.targetPos)) {
-      worker.targetPos = Math.max(worker.targetPos, hole.end);
-      for (let i = 0; i < pendingSlices.length; i++) {
-        const pendingSlice = pendingSlices[i];
-        if (!worker.pendingSlices.includes(pendingSlice)) {
-          worker.pendingSlices.push(pendingSlice);
-        }
-      }
-      if (!worker.running) {
-        this.runWorker(worker);
-      }
-      return true;
-    }
-    return false;
-  }
-  checkQueuedReadsAgainstWorker(worker) {
-    let wasTrueOnce = false;
-    for (let i = 0; i < this.queuedReads.length; i++) {
-      const queuedRead = this.queuedReads[i];
-      const result = this.checkHoleAgainstWorker(worker, queuedRead.hole, queuedRead.pendingSlices);
-      if (result) {
-        this.queuedReads.splice(i, 1);
-        i--;
-        wasTrueOnce = true;
-      } else if (wasTrueOnce) {
-        break;
-      }
-    }
-  }
-  createWorker(startPos, targetPos, strictTarget) {
-    if (this.workers.length >= this.options.maxWorkerCount) {
-      let oldestWorker = null;
-      let oldestIndex = null;
-      for (let i = 0; i < this.workers.length; i++) {
-        const worker2 = this.workers[i];
-        if (!worker2.running && worker2.pendingSlices.length === 0 && (!oldestWorker || worker2.age < oldestWorker.age)) {
-          oldestIndex = i;
-          oldestWorker = worker2;
-        }
-      }
-      if (oldestWorker) {
-        assert(oldestIndex !== null);
-        assert(oldestWorker.pendingSlices.length === 0);
-        this.workers.splice(oldestIndex, 1);
-        this.options.onIdleWorkerRemoved?.(oldestWorker);
-      } else {
-        return null;
-      }
-    }
-    const worker = {
-      startPos,
-      currentPos: startPos,
-      targetPos,
-      strictTarget,
-      running: false,
-      // Due to async shenanigans, it can happen that workers are started after disposal. In this case, instead of
-      // simply not creating the worker, we allow it to run but immediately label it as aborted, so it can then
-      // shut itself down.
-      aborted: this.disposed,
-      pendingSlices: [],
-      age: this.nextAge++
-    };
-    this.workers.push(worker);
-    return worker;
-  }
-  runWorker(worker) {
-    assert(!worker.running);
-    assert(worker.currentPos < worker.targetPos);
-    worker.running = true;
-    worker.age = this.nextAge++;
-    void this.options.runWorker(worker).catch((error) => {
-      worker.running = false;
-      if (worker.pendingSlices.length > 0) {
-        worker.pendingSlices.forEach((x) => x.reject(error));
-        worker.pendingSlices.length = 0;
-      } else if (!worker.aborted && !this.disposed) {
-        if (this.options.handleUnhandledError) {
-          this.options.handleUnhandledError(error);
-        } else {
-          throw error;
-        }
-      }
-    }).finally(() => {
-      if (worker.running) {
-        return;
-      }
-      if (this.queuedReads.length > 0) {
-        let oldestIndex = 0;
-        for (let i = 1; i < this.queuedReads.length; i++) {
-          const queuedRead2 = this.queuedReads[i];
-          if (queuedRead2.age < this.queuedReads[oldestIndex].age) {
-            oldestIndex = i;
-          }
-        }
-        const queuedRead = this.queuedReads[oldestIndex];
-        const newWorker = this.createWorker(queuedRead.hole.start, queuedRead.hole.end, queuedRead.strictTarget);
-        if (!newWorker) {
-          return;
-        }
-        this.queuedReads.splice(oldestIndex, 1);
-        newWorker.pendingSlices = queuedRead.pendingSlices;
-        this.runWorker(newWorker);
-      }
-    });
-  }
-  /** Called by a worker when it has read some data. */
-  supplyWorkerData(worker, bytes2) {
-    assert(!worker.aborted);
-    const start = worker.currentPos;
-    const end = start + bytes2.length;
-    this.insertIntoCache({
-      start,
-      end,
-      bytes: bytes2,
-      view: toDataView(bytes2),
-      age: this.nextAge++
-    });
-    worker.currentPos += bytes2.length;
-    if (worker.currentPos > worker.targetPos) {
-      worker.targetPos = worker.currentPos;
-      this.checkQueuedReadsAgainstWorker(worker);
-    }
-    for (let i = 0; i < worker.pendingSlices.length; i++) {
-      const pendingSlice = worker.pendingSlices[i];
-      const clampedStart = Math.max(start, pendingSlice.start);
-      const clampedEnd = Math.min(end, pendingSlice.start + pendingSlice.bytes.length);
-      if (clampedStart < clampedEnd) {
-        pendingSlice.bytes.set(bytes2.subarray(clampedStart - start, clampedEnd - start), clampedStart - pendingSlice.start);
-      }
-      for (let j = 0; j < pendingSlice.holes.length; j++) {
-        const hole = pendingSlice.holes[j];
-        if (start <= hole.start && end > hole.start) {
-          hole.start = end;
-        }
-        if (hole.end <= hole.start) {
-          pendingSlice.holes.splice(j, 1);
-          j--;
-        }
-      }
-      if (pendingSlice.holes.length === 0) {
-        pendingSlice.resolve(pendingSlice.bytes);
-        worker.pendingSlices.splice(i, 1);
-        i--;
-      }
-    }
-    for (let i = 0; i < this.workers.length; i++) {
-      const otherWorker = this.workers[i];
-      if (worker === otherWorker || otherWorker.running) {
-        continue;
-      }
-      if (closedIntervalsOverlap(start, end, otherWorker.currentPos, otherWorker.targetPos)) {
-        this.workers.splice(i, 1);
-        this.options.onIdleWorkerRemoved?.(otherWorker);
-        i--;
-      }
-    }
-  }
-  supplyFileSize(size) {
-    assert(this.fileSize === null);
-    this.fileSize = size;
-    for (const worker of this.workers) {
-      worker.targetPos = Math.min(worker.targetPos, size);
-      worker.strictTarget = true;
-      for (let i = 0; i < worker.pendingSlices.length; i++) {
-        const pendingSlice = worker.pendingSlices[i];
-        for (const hole of pendingSlice.holes) {
-          if (hole.end > size) {
-            pendingSlice.resolve(null);
-            worker.pendingSlices.splice(i, 1);
-            i--;
-            break;
-          }
-        }
-      }
-    }
-    for (let i = 0; i < this.queuedReads.length; i++) {
-      const queuedRead = this.queuedReads[i];
-      if (queuedRead.hole.start >= size) {
-        for (const slice of queuedRead.pendingSlices)
-          slice.resolve(null);
-        this.queuedReads.splice(i, 1);
-        i--;
-      } else if (queuedRead.hole.end > size) {
-        queuedRead.hole.end = size;
-        queuedRead.strictTarget = true;
-        for (let j = 0; j < queuedRead.pendingSlices.length; j++) {
-          const slice = queuedRead.pendingSlices[j];
-          if (slice.start >= size) {
-            slice.resolve(null);
-            queuedRead.pendingSlices.splice(j, 1);
-            j--;
-          }
-        }
-      }
-    }
-  }
-  signalWorkerStoppedRunning(worker) {
-    worker.running = false;
-    if (!worker.aborted) {
-      worker.pendingSlices.length = 0;
-    }
-  }
-  /** Called when a worker reaches the end of the underlying data and must be cleaned up. */
-  onWorkerFinished(worker) {
-    const index = this.workers.indexOf(worker);
-    assert(index !== -1);
-    worker.running = false;
-    this.workers.splice(index, 1);
-    this.options.onIdleWorkerRemoved?.(worker);
-    if (this.fileSize === null) {
-      this.supplyFileSize(worker.currentPos);
-    }
-    for (const pendingSlice of worker.pendingSlices) {
-      pendingSlice.resolve(null);
-    }
-  }
-  insertIntoCache(entry) {
-    if (this.options.maxCacheSize === 0) {
-      return;
-    }
-    let insertionIndex = binarySearchLessOrEqual(this.cache, entry.start, (x) => x.start) + 1;
-    if (insertionIndex > 0) {
-      const previous = this.cache[insertionIndex - 1];
-      if (previous.end >= entry.end) {
-        return;
-      }
-      if (previous.end > entry.start) {
-        const joined = new Uint8Array(entry.end - previous.start);
-        joined.set(previous.bytes, 0);
-        joined.set(entry.bytes, entry.start - previous.start);
-        this.currentCacheSize += entry.end - previous.end;
-        previous.bytes = joined;
-        previous.view = toDataView(joined);
-        previous.end = entry.end;
-        insertionIndex--;
-        entry = previous;
-      } else {
-        this.cache.splice(insertionIndex, 0, entry);
-        this.currentCacheSize += entry.bytes.length;
-      }
-    } else {
-      this.cache.splice(insertionIndex, 0, entry);
-      this.currentCacheSize += entry.bytes.length;
-    }
-    for (let i = insertionIndex + 1; i < this.cache.length; i++) {
-      const next = this.cache[i];
-      if (entry.end <= next.start) {
-        break;
-      }
-      if (entry.end >= next.end) {
-        this.cache.splice(i, 1);
-        this.currentCacheSize -= next.bytes.length;
-        i--;
-        continue;
-      }
-      const joined = new Uint8Array(next.end - entry.start);
-      joined.set(entry.bytes, 0);
-      joined.set(next.bytes, next.start - entry.start);
-      this.currentCacheSize -= entry.end - next.start;
-      entry.bytes = joined;
-      entry.view = toDataView(joined);
-      entry.end = next.end;
-      this.cache.splice(i, 1);
-      break;
-    }
-    while (this.currentCacheSize > this.options.maxCacheSize) {
-      let oldestIndex = 0;
-      let oldestEntry = this.cache[0];
-      for (let i = 1; i < this.cache.length; i++) {
-        const entry2 = this.cache[i];
-        if (entry2.age < oldestEntry.age) {
-          oldestIndex = i;
-          oldestEntry = entry2;
-        }
-      }
-      if (this.currentCacheSize - oldestEntry.bytes.length <= this.options.maxCacheSize) {
-        break;
-      }
-      this.cache.splice(oldestIndex, 1);
-      this.currentCacheSize -= oldestEntry.bytes.length;
-    }
-  }
-  dispose() {
-    for (const worker of this.workers) {
-      for (const slice of worker.pendingSlices) {
-        slice.reject(new InputDisposedError());
-      }
-      worker.pendingSlices.length = 0;
-      worker.aborted = true;
-      if (!worker.running) {
-        this.options.onIdleWorkerRemoved?.(worker);
-      }
-    }
-    for (const queuedRead of this.queuedReads) {
-      for (const slice of queuedRead.pendingSlices) {
-        slice.reject(new InputDisposedError());
-      }
-    }
-    this.workers.length = 0;
-    this.cache.length = 0;
-    this.queuedReads.length = 0;
-    this.disposed = true;
-  }
-};
-var RangedSource = class extends Source {
-  /** @internal */
-  constructor(baseSource, offset, length) {
-    super();
-    this._ref = null;
-    if (baseSource._disposed) {
-      throw new Error("Cannot create a slice of a disposed source.");
-    }
-    this._baseSource = baseSource;
-    this._offset = offset;
-    this._length = length ?? null;
-  }
-  /** @internal */
-  _getFileSize() {
-    const baseSize = this._baseSource._getFileSize();
-    if (baseSize === void 0) {
-      return this._length !== null ? this._length : void 0;
-    }
-    if (baseSize === null) {
-      if (this._length !== null) {
-        return this._length;
-      } else {
-        return null;
-      }
-    }
-    return clamp(baseSize - this._offset, 0, this._length ?? Infinity);
-  }
-  /** @internal */
-  _read(start, end, minReadPosition, maxReadPosition) {
-    if (this._length !== null && end > this._length) {
-      return null;
-    }
-    const result = this._baseSource._read(this._offset + start, this._offset + end, this._offset + minReadPosition, this._offset + maxReadPosition);
-    const processResult = (result2) => {
-      if (!result2) {
-        return null;
-      }
-      result2.offset -= this._offset;
-      return result2;
-    };
-    if (isThenable(result)) {
-      return result.then(processResult);
-    } else {
-      return processResult(result);
-    }
-  }
-  /** @internal */
-  _dispose() {
-    this._ref?.free();
-  }
-  ref() {
-    this._ref ??= this._baseSource.ref();
-    return super.ref();
-  }
-};
-
-// node_modules/mediabunny/dist/modules/src/input-format.js
-var InputFormat = class {
-  constructor() {
-    this._isIsobmff = false;
-  }
-};
-var IsobmffInputFormat = class extends InputFormat {
-  constructor() {
-    super(...arguments);
-    this._isIsobmff = true;
-  }
-  /** @internal */
-  async _getMajorBrand(input) {
-    let slice = input._reader.requestSlice(0, 12);
-    if (isThenable(slice))
-      slice = await slice;
-    if (!slice)
-      return null;
-    slice.skip(4);
-    const fourCc = readAscii(slice, 4);
-    if (fourCc !== "ftyp" && fourCc !== "styp") {
-      return null;
-    }
-    return readAscii(slice, 4);
-  }
-  /** @internal */
-  _createDemuxer(input) {
-    return new IsobmffDemuxer(input);
-  }
-  get supportsTimestampedMediaData() {
-    return true;
-  }
-};
-var Mp4InputFormat = class extends IsobmffInputFormat {
-  /** @internal */
-  async _canReadInput(input) {
-    const majorBrand = await this._getMajorBrand(input);
-    if (majorBrand !== null) {
-      return majorBrand !== "qt  ";
-    }
-    let pos = 0;
-    for (let iter = 0; iter < 10; iter++) {
-      let slice = input._reader.requestSlice(pos, 8);
-      if (isThenable(slice))
-        slice = await slice;
-      if (!slice)
-        return false;
-      let size = readU32Be(slice);
-      let headerSize = 8;
-      if (size === 1) {
-        let sizeExtensionSlice = input._reader.requestSlice(pos + 8, 8);
-        if (isThenable(sizeExtensionSlice))
-          sizeExtensionSlice = await sizeExtensionSlice;
-        if (!sizeExtensionSlice)
-          return false;
-        size = readU64Be(sizeExtensionSlice);
-        headerSize = 16;
-      }
-      if (size < headerSize) {
-        return false;
-      }
-      const fourCc = readAscii(slice, 4);
-      if (fourCc === "moof" || fourCc === "sidx") {
-        return true;
-      } else if (fourCc === "emsg" || fourCc === "prft" || fourCc === "free") {
-        pos += size;
-      } else {
-        return false;
-      }
-    }
-    return false;
-  }
-  get name() {
-    return "MP4";
-  }
-  get mimeType() {
-    return "video/mp4";
-  }
-};
-var MP4 = /* @__PURE__ */ new Mp4InputFormat();
-var validateInputFormatOptions = (options, prefix) => {
-  if (!options || typeof options !== "object") {
-    throw new TypeError(`${prefix}, when provided, must be an object.`);
-  }
-  if (options.isobmff !== void 0) {
-    if (!options.isobmff || typeof options.isobmff !== "object") {
-      throw new TypeError(`${prefix}.isobmff, when provided, must be an object.`);
-    }
-    if (options.isobmff.resolveKeyId !== void 0 && typeof options.isobmff.resolveKeyId !== "function") {
-      throw new TypeError(`${prefix}.isobmff.resolveKeyId, when provided, must be a function.`);
-    }
-  }
-  if (options.hls !== void 0) {
-    if (!options.hls || typeof options.hls !== "object") {
-      throw new TypeError(`${prefix}.hls, when provided, must be an object.`);
-    }
-    if (options.hls.offsetTimestampsByDateTime !== void 0 && typeof options.hls.offsetTimestampsByDateTime !== "boolean") {
-      throw new TypeError(`${prefix}.hls.offsetTimestampsByDateTime, when provided, must be a boolean.`);
-    }
-  }
-};
-
-// node_modules/mediabunny/dist/modules/src/sample.js
-var __addDisposableResource = function(env, value, async) {
-  if (value !== null && value !== void 0) {
-    if (typeof value !== "object" && typeof value !== "function") throw new TypeError("Object expected.");
-    var dispose, inner;
-    if (async) {
-      if (!Symbol.asyncDispose) throw new TypeError("Symbol.asyncDispose is not defined.");
-      dispose = value[Symbol.asyncDispose];
-    }
-    if (dispose === void 0) {
-      if (!Symbol.dispose) throw new TypeError("Symbol.dispose is not defined.");
-      dispose = value[Symbol.dispose];
-      if (async) inner = dispose;
-    }
-    if (typeof dispose !== "function") throw new TypeError("Object not disposable.");
-    if (inner) dispose = function() {
-      try {
-        inner.call(this);
-      } catch (e) {
-        return Promise.reject(e);
-      }
-    };
-    env.stack.push({ value, dispose, async });
-  } else if (async) {
-    env.stack.push({ async: true });
+  let value = firstByte & mask - 1;
+  for (let i = 1; i < width; i++) {
+    value *= 1 << 8;
+    value += readU8(slice);
   }
   return value;
 };
-var __disposeResources = /* @__PURE__ */ (function(SuppressedError2) {
-  return function(env) {
-    function fail(e) {
-      env.error = env.hasError ? new SuppressedError2(e, env.error, "An error was suppressed during disposal.") : e;
-      env.hasError = true;
-    }
-    var r, s = 0;
-    function next() {
-      while (r = env.stack.pop()) {
-        try {
-          if (!r.async && s === 1) return s = 0, env.stack.push(r), Promise.resolve().then(next);
-          if (r.dispose) {
-            var result = r.dispose.call(r.value);
-            if (r.async) return s |= 2, Promise.resolve(result).then(next, function(e) {
-              fail(e);
-              return next();
-            });
-          } else s |= 1;
-        } catch (e) {
-          fail(e);
-        }
-      }
-      if (s === 1) return env.hasError ? Promise.reject(env.error) : Promise.resolve();
-      if (env.hasError) throw env.error;
-    }
-    return next();
-  };
-})(typeof SuppressedError === "function" ? SuppressedError : function(error, suppressed, message) {
-  var e = new Error(message);
-  return e.name = "SuppressedError", e.error = error, e.suppressed = suppressed, e;
-});
-polyfillSymbolDispose();
-var lastVideoGcErrorLog = -Infinity;
-var lastAudioGcErrorLog = -Infinity;
-var finalizationRegistry = null;
-if (typeof FinalizationRegistry !== "undefined") {
-  finalizationRegistry = new FinalizationRegistry((value) => {
-    const now = performance.now();
-    if (value.type === "video") {
-      if (now - lastVideoGcErrorLog >= 1e3) {
-        Logging._error(`A VideoSample was garbage collected without first being closed. For proper resource management, make sure to call close() on all your VideoSamples as soon as you're done using them.`);
-        lastVideoGcErrorLog = now;
-      }
-      if (typeof VideoFrame !== "undefined" && value.data instanceof VideoFrame) {
-        value.data.close();
-      }
-    } else {
-      if (now - lastAudioGcErrorLog >= 1e3) {
-        Logging._error(`An AudioSample was garbage collected without first being closed. For proper resource management, make sure to call close() on all your AudioSamples as soon as you're done using them.`);
-        lastAudioGcErrorLog = now;
-      }
-      if (typeof AudioData !== "undefined" && value.data instanceof AudioData) {
-        value.data.close();
-      }
-    }
-  });
-}
-var VideoSampleResource = class {
-  constructor() {
-    this._referenceCount = 0;
-    this._lastAllocationBuffer = null;
+var readUnsignedInt = (slice, width) => {
+  if (width > 8) {
+    throw new Error("Bad unsigned int size " + width);
   }
+  let value = 0;
+  for (let i = 0; i < width; i++) {
+    value *= 1 << 8;
+    value += readU8(slice);
+  }
+  return value;
 };
-var VIDEO_SAMPLE_PIXEL_FORMATS = [
-  // 4:2:0 Y, U, V
-  "I420",
-  "I420P10",
-  "I420P12",
-  // 4:2:0 Y, U, V, A
-  "I420A",
-  "I420AP10",
-  "I420AP12",
-  // 4:2:2 Y, U, V
-  "I422",
-  "I422P10",
-  "I422P12",
-  // 4:2:2 Y, U, V, A
-  "I422A",
-  "I422AP10",
-  "I422AP12",
-  // 4:4:4 Y, U, V
-  "I444",
-  "I444P10",
-  "I444P12",
-  // 4:4:4 Y, U, V, A
-  "I444A",
-  "I444AP10",
-  "I444AP12",
-  // 4:2:0 Y, UV
-  "NV12",
-  // 4:4:4 RGBA
-  "RGBA",
-  // 4:4:4 RGBX (opaque)
-  "RGBX",
-  // 4:4:4 BGRA
-  "BGRA",
-  // 4:4:4 BGRX (opaque)
-  "BGRX"
-];
-var VIDEO_SAMPLE_PIXEL_FORMATS_SET = new Set(VIDEO_SAMPLE_PIXEL_FORMATS);
-var VideoSample = class _VideoSample {
-  /** The width of the frame in pixels. */
-  get codedWidth() {
-    return this.visibleRect.width;
+var readUnsignedBigInt = (slice, width) => {
+  if (width < 1 || width > 8) {
+    throw new Error("Bad unsigned int size " + width);
   }
-  /** The height of the frame in pixels. */
-  get codedHeight() {
-    return this.visibleRect.height;
+  let value = 0n;
+  for (let i = 0; i < width; i++) {
+    value <<= 8n;
+    value += BigInt(readU8(slice));
   }
-  /** The display width of the frame in pixels, after aspect ratio adjustment, rotation and flip. */
-  get displayWidth() {
-    return this.rotation % 180 === 0 ? this.squarePixelWidth : this.squarePixelHeight;
-  }
-  /** The display height of the frame in pixels, after aspect ratio adjustment, rotation and flip. */
-  get displayHeight() {
-    return this.rotation % 180 === 0 ? this.squarePixelHeight : this.squarePixelWidth;
-  }
-  /** The presentation timestamp of the frame in microseconds. */
-  get microsecondTimestamp() {
-    return Math.trunc(SECOND_TO_MICROSECOND_FACTOR * this.timestamp);
-  }
-  /** The duration of the frame in microseconds. */
-  get microsecondDuration() {
-    return Math.trunc(SECOND_TO_MICROSECOND_FACTOR * this.duration);
-  }
-  /**
-   * Whether this sample uses a pixel format that can hold transparency data. Note that this doesn't necessarily mean
-   * that the sample is transparent.
-   */
-  get hasAlpha() {
-    return this.format && this.format.includes("A");
-  }
-  constructor(data, init) {
-    this._closed = false;
-    if (data instanceof ArrayBuffer || typeof SharedArrayBuffer !== "undefined" && data instanceof SharedArrayBuffer || ArrayBuffer.isView(data)) {
-      if (!init || typeof init !== "object") {
-        throw new TypeError("init must be an object.");
-      }
-      if (init.format === void 0 || !VIDEO_SAMPLE_PIXEL_FORMATS_SET.has(init.format)) {
-        throw new TypeError("init.format must be one of: " + VIDEO_SAMPLE_PIXEL_FORMATS.join(", "));
-      }
-      if (!Number.isInteger(init.codedWidth) || init.codedWidth <= 0) {
-        throw new TypeError("init.codedWidth must be a positive integer.");
-      }
-      if (!Number.isInteger(init.codedHeight) || init.codedHeight <= 0) {
-        throw new TypeError("init.codedHeight must be a positive integer.");
-      }
-      if (init.rotation !== void 0 && ![0, 90, 180, 270].includes(init.rotation)) {
-        throw new TypeError("init.rotation, when provided, must be 0, 90, 180, or 270.");
-      }
-      if (init.flip !== void 0 && typeof init.flip !== "boolean") {
-        throw new TypeError("init.flip, when provided, must be a boolean.");
-      }
-      if (!Number.isFinite(init.timestamp)) {
-        throw new TypeError("init.timestamp must be a number.");
-      }
-      if (init.duration !== void 0 && (!Number.isFinite(init.duration) || init.duration < 0)) {
-        throw new TypeError("init.duration, when provided, must be a non-negative number.");
-      }
-      if (init.layout !== void 0) {
-        if (!Array.isArray(init.layout)) {
-          throw new TypeError("init.layout, when provided, must be an array.");
-        }
-        for (const plane of init.layout) {
-          if (!plane || typeof plane !== "object" || Array.isArray(plane)) {
-            throw new TypeError("Each entry in init.layout must be an object.");
-          }
-          if (!Number.isInteger(plane.offset) || plane.offset < 0) {
-            throw new TypeError("plane.offset must be a non-negative integer.");
-          }
-          if (!Number.isInteger(plane.stride) || plane.stride < 0) {
-            throw new TypeError("plane.stride must be a non-negative integer.");
-          }
-        }
-      }
-      if (init.visibleRect !== void 0) {
-        validateRectangle(init.visibleRect, "init.visibleRect");
-      }
-      if (init.displayWidth !== void 0 && (!Number.isInteger(init.displayWidth) || init.displayWidth <= 0)) {
-        throw new TypeError("init.displayWidth, when provided, must be a positive integer.");
-      }
-      if (init.displayHeight !== void 0 && (!Number.isInteger(init.displayHeight) || init.displayHeight <= 0)) {
-        throw new TypeError("init.displayHeight, when provided, must be a positive integer.");
-      }
-      if (init.displayWidth !== void 0 !== (init.displayHeight !== void 0)) {
-        throw new TypeError("init.displayWidth and init.displayHeight must be either both provided or both omitted.");
-      }
-      this.format = init.format;
-      this.rotation = init.rotation ?? 0;
-      this.flip = init.flip ?? false;
-      this.timestamp = init.timestamp;
-      this.duration = init.duration ?? 0;
-      const layout = init.layout ?? createDefaultPlaneLayout(init.format, init.codedWidth, init.codedHeight);
-      let colorSpaceInit = init.colorSpace ?? null;
-      if (colorSpaceInit === null) {
-        if (this.format === "RGBA" || this.format === "RGBX" || this.format === "BGRA" || this.format === "BGRX") {
-          colorSpaceInit = {
-            primaries: "bt709",
-            transfer: "iec61966-2-1",
-            matrix: "rgb",
-            fullRange: true
-          };
-        } else {
-          colorSpaceInit = {
-            primaries: "bt709",
-            transfer: "bt709",
-            matrix: "bt709",
-            fullRange: false
-          };
-        }
-      }
-      this.visibleRect = {
-        left: init.visibleRect?.left ?? 0,
-        top: init.visibleRect?.top ?? 0,
-        width: init.visibleRect?.width ?? init.codedWidth,
-        height: init.visibleRect?.height ?? init.codedHeight
-      };
-      if (init.displayWidth !== void 0) {
-        this.squarePixelWidth = this.rotation % 180 === 0 ? init.displayWidth : init.displayHeight;
-        this.squarePixelHeight = this.rotation % 180 === 0 ? init.displayHeight : init.displayWidth;
-      } else {
-        this.squarePixelWidth = this.visibleRect.width;
-        this.squarePixelHeight = this.visibleRect.height;
-      }
-      this._data = init._doNotCopy ? toUint8Array(data) : toUint8Array(data).slice();
-      this._layout = layout;
-      this.colorSpace = new VideoSampleColorSpace(colorSpaceInit);
-    } else if (typeof VideoFrame !== "undefined" && data instanceof VideoFrame) {
-      if (init?.rotation !== void 0 && ![0, 90, 180, 270].includes(init.rotation)) {
-        throw new TypeError("init.rotation, when provided, must be 0, 90, 180, or 270.");
-      }
-      if (init?.flip !== void 0 && typeof init.flip !== "boolean") {
-        throw new TypeError("init.flip, when provided, must be a boolean.");
-      }
-      if (init?.timestamp !== void 0 && !Number.isFinite(init?.timestamp)) {
-        throw new TypeError("init.timestamp, when provided, must be a number.");
-      }
-      if (init?.duration !== void 0 && (!Number.isFinite(init.duration) || init.duration < 0)) {
-        throw new TypeError("init.duration, when provided, must be a non-negative number.");
-      }
-      if (init?.visibleRect !== void 0) {
-        validateRectangle(init.visibleRect, "init.visibleRect");
-      }
-      this._data = data;
-      this._layout = null;
-      this.format = data.format;
-      this.visibleRect = {
-        left: data.visibleRect?.x ?? 0,
-        top: data.visibleRect?.y ?? 0,
-        width: data.visibleRect?.width ?? data.codedWidth,
-        height: data.visibleRect?.height ?? data.codedHeight
-      };
-      this.rotation = init?.rotation ?? 0;
-      this.flip = init?.flip ?? false;
-      this.squarePixelWidth = data.displayWidth;
-      this.squarePixelHeight = data.displayHeight;
-      this.timestamp = init?.timestamp ?? data.timestamp / 1e6;
-      this.duration = init?.duration ?? (data.duration ?? 0) / 1e6;
-      const { primaries, transfer, matrix, fullRange } = data.colorSpace;
-      this.colorSpace = new VideoSampleColorSpace({
-        primaries: primaries !== null && primaries in COLOR_PRIMARIES_MAP ? primaries : null,
-        transfer: transfer !== null && transfer in TRANSFER_CHARACTERISTICS_MAP ? transfer : null,
-        matrix: matrix !== null && matrix in MATRIX_COEFFICIENTS_MAP ? matrix : null,
-        fullRange
-      });
-    } else if (typeof HTMLImageElement !== "undefined" && data instanceof HTMLImageElement || typeof SVGImageElement !== "undefined" && data instanceof SVGImageElement || typeof ImageBitmap !== "undefined" && data instanceof ImageBitmap || typeof HTMLVideoElement !== "undefined" && data instanceof HTMLVideoElement || typeof HTMLCanvasElement !== "undefined" && data instanceof HTMLCanvasElement || typeof OffscreenCanvas !== "undefined" && data instanceof OffscreenCanvas) {
-      if (!init || typeof init !== "object") {
-        throw new TypeError("init must be an object.");
-      }
-      if (init.rotation !== void 0 && ![0, 90, 180, 270].includes(init.rotation)) {
-        throw new TypeError("init.rotation, when provided, must be 0, 90, 180, or 270.");
-      }
-      if (init.flip !== void 0 && typeof init.flip !== "boolean") {
-        throw new TypeError("init.flip, when provided, must be a boolean.");
-      }
-      if (!Number.isFinite(init.timestamp)) {
-        throw new TypeError("init.timestamp must be a number.");
-      }
-      if (init.duration !== void 0 && (!Number.isFinite(init.duration) || init.duration < 0)) {
-        throw new TypeError("init.duration, when provided, must be a non-negative number.");
-      }
-      if (init.visibleRect !== void 0) {
-        validateRectangle(init.visibleRect, "init.visibleRect");
-      }
-      if (typeof VideoFrame !== "undefined") {
-        return new _VideoSample(new VideoFrame(data, {
-          timestamp: Math.trunc(init.timestamp * SECOND_TO_MICROSECOND_FACTOR),
-          // Drag 0 to undefined
-          duration: Math.trunc((init.duration ?? 0) * SECOND_TO_MICROSECOND_FACTOR) || void 0,
-          // WebCodecs wants DOMRectInit
-          visibleRect: init.visibleRect && {
-            x: init.visibleRect.left,
-            y: init.visibleRect.top,
-            width: init.visibleRect.width,
-            height: init.visibleRect.height
-          }
-        }), init);
-      }
-      let width = 0;
-      let height = 0;
-      if ("naturalWidth" in data) {
-        width = data.naturalWidth;
-        height = data.naturalHeight;
-      } else if ("videoWidth" in data) {
-        width = data.videoWidth;
-        height = data.videoHeight;
-      } else if ("width" in data) {
-        width = Number(data.width);
-        height = Number(data.height);
-      }
-      if (!width || !height) {
-        throw new TypeError("Could not determine dimensions.");
-      }
-      const visibleRect = init.visibleRect ?? { left: 0, top: 0, width, height };
-      const canvas = new OffscreenCanvas(visibleRect.width, visibleRect.height);
-      const context = canvas.getContext("2d", {
-        alpha: isFirefox(),
-        // Firefox has VideoFrame glitches with opaque canvases
-        willReadFrequently: true
-      });
-      if (!context) {
-        throw new Error("OffscreenCanvas must have support for the '2d' context in order to create a VideoSample from this data.");
-      }
-      context.drawImage(data, -visibleRect.left, -visibleRect.top);
-      this._data = canvas;
-      this._layout = null;
-      this.format = "RGBX";
-      this.visibleRect = { left: 0, top: 0, width: visibleRect.width, height: visibleRect.height };
-      this.squarePixelWidth = visibleRect.width;
-      this.squarePixelHeight = visibleRect.height;
-      this.rotation = init.rotation ?? 0;
-      this.flip = init.flip ?? false;
-      this.timestamp = init.timestamp;
-      this.duration = init.duration ?? 0;
-      this.colorSpace = new VideoSampleColorSpace({
-        matrix: "rgb",
-        primaries: "bt709",
-        transfer: "iec61966-2-1",
-        fullRange: true
-      });
-    } else if (data instanceof VideoSampleResource) {
-      if (!init || typeof init !== "object") {
-        throw new TypeError("init must be an object.");
-      }
-      if (init.rotation !== void 0 && ![0, 90, 180, 270].includes(init.rotation)) {
-        throw new TypeError("init.rotation, when provided, must be 0, 90, 180, or 270.");
-      }
-      if (init.flip !== void 0 && typeof init.flip !== "boolean") {
-        throw new TypeError("init.flip, when provided, must be a boolean.");
-      }
-      if (!Number.isFinite(init.timestamp)) {
-        throw new TypeError("init.timestamp must be a number.");
-      }
-      if (init.duration !== void 0 && (!Number.isFinite(init.duration) || init.duration < 0)) {
-        throw new TypeError("init.duration, when provided, must be a non-negative number.");
-      }
-      this._data = data;
-      data._referenceCount++;
-      this.format = data.getFormat();
-      if (this.format !== null && !VIDEO_SAMPLE_PIXEL_FORMATS.includes(this.format)) {
-        throw new TypeError("getFormat() must return a VideoSamplePixelFormat or null.");
-      }
-      this.visibleRect = {
-        left: 0,
-        top: 0,
-        width: data.getCodedWidth(),
-        height: data.getCodedHeight()
-      };
-      if (!Number.isInteger(this.visibleRect.width) || this.visibleRect.width <= 0) {
-        throw new TypeError("getCodedWidth() must return a positive integer.");
-      }
-      if (!Number.isInteger(this.visibleRect.height) || this.visibleRect.height <= 0) {
-        throw new TypeError("getCodedHeight() must return a positive integer.");
-      }
-      this.squarePixelWidth = data.getSquarePixelWidth();
-      if (!Number.isInteger(this.squarePixelWidth) || this.squarePixelWidth <= 0) {
-        throw new TypeError("getSquarePixelWidth() must return a positive integer.");
-      }
-      this.squarePixelHeight = data.getSquarePixelHeight();
-      if (!Number.isInteger(this.squarePixelHeight) || this.squarePixelHeight <= 0) {
-        throw new TypeError("getSquarePixelHeight() must return a positive integer.");
-      }
-      this.rotation = init.rotation ?? 0;
-      this.flip = init.flip ?? false;
-      this.timestamp = init.timestamp;
-      this.duration = init.duration ?? 0;
-      this.colorSpace = data.getColorSpace();
-    } else {
-      throw new TypeError("Invalid data type: Must be a BufferSource, CanvasImageSource, or VideoSampleResource.");
-    }
-    this.encodeOptions = init?.encodeOptions ?? {};
-    this.pixelAspectRatio = simplifyRational({
-      num: this.squarePixelWidth * this.codedHeight,
-      den: this.squarePixelHeight * this.codedWidth
-    });
-    finalizationRegistry?.register(this, { type: "video", data: this._data }, this);
-  }
-  /** Clones this video sample. */
-  clone() {
-    if (this._closed) {
-      throw new Error("VideoSample is closed.");
-    }
-    assert(this._data !== null);
-    if (this._data instanceof VideoSampleResource) {
-      return new _VideoSample(this._data, {
-        timestamp: this.timestamp,
-        duration: this.duration,
-        rotation: this.rotation,
-        flip: this.flip,
-        encodeOptions: this.encodeOptions
-      });
-    } else if (isVideoFrame(this._data)) {
-      return new _VideoSample(this._data.clone(), {
-        timestamp: this.timestamp,
-        duration: this.duration,
-        rotation: this.rotation,
-        flip: this.flip,
-        encodeOptions: this.encodeOptions
-      });
-    } else if (this._data instanceof Uint8Array) {
-      assert(this._layout);
-      return new _VideoSample(this._data, {
-        format: this.format,
-        layout: this._layout,
-        codedWidth: this.codedWidth,
-        codedHeight: this.codedHeight,
-        timestamp: this.timestamp,
-        duration: this.duration,
-        colorSpace: this.colorSpace,
-        rotation: this.rotation,
-        flip: this.flip,
-        visibleRect: this.visibleRect,
-        displayWidth: this.displayWidth,
-        displayHeight: this.displayHeight,
-        encodeOptions: this.encodeOptions,
-        // It's already been copied, if we copy it again we make the clone unnecessarily expensive
-        _doNotCopy: true
-      });
-    } else {
-      return new _VideoSample(this._data, {
-        format: this.format,
-        codedWidth: this.codedWidth,
-        codedHeight: this.codedHeight,
-        timestamp: this.timestamp,
-        duration: this.duration,
-        colorSpace: this.colorSpace,
-        rotation: this.rotation,
-        flip: this.flip,
-        visibleRect: this.visibleRect,
-        displayWidth: this.displayWidth,
-        displayHeight: this.displayHeight,
-        encodeOptions: this.encodeOptions
-      });
-    }
-  }
-  /**
-   * Closes this video sample, releasing held resources. Video samples should be closed as soon as they are not
-   * needed anymore.
-   */
-  close() {
-    if (this._closed) {
-      return;
-    }
-    finalizationRegistry?.unregister(this);
-    if (this._data instanceof VideoSampleResource) {
-      this._data._referenceCount--;
-      if (this._data._referenceCount === 0) {
-        this._data.close();
-      }
-    } else if (isVideoFrame(this._data)) {
-      this._data.close();
-    } else {
-      this._data = null;
-    }
-    this._closed = true;
-  }
-  /**
-   * Returns the number of bytes required to hold this video sample's pixel data.
-   */
-  allocationSize(options = {}) {
-    validateVideoFrameCopyToOptions(options);
-    if (this._closed) {
-      throw new Error("VideoSample is closed.");
-    }
-    if ((options.format ?? this.format) == null) {
-      throw new Error("Cannot get allocation size when format is null.");
-    }
-    if (isVideoFrame(this._data)) {
-      return this._data.allocationSize(options);
-    }
-    const combinedLayout = ParseVideoFrameCopyToOptions(this, options);
-    return combinedLayout.allocationSize;
-  }
-  /**
-   * Copies this video sample's pixel data to an ArrayBuffer or ArrayBufferView.
-   * @returns The byte layout of the planes of the copied data.
-   */
-  async copyTo(destination, options = {}) {
-    if (!isAllowSharedBufferSource(destination)) {
-      throw new TypeError("destination must be an ArrayBuffer or an ArrayBuffer view.");
-    }
-    validateVideoFrameCopyToOptions(options);
-    if (this._closed) {
-      throw new Error("VideoSample is closed.");
-    }
-    if ((options.format ?? this.format) == null) {
-      throw new Error("Cannot copy video sample data when format is null.");
-    }
-    assert(this._data !== null);
-    if (isVideoFrame(this._data)) {
-      return this._data.copyTo(destination, options);
-    }
-    if (options.format && !["RGBA", "RGBX", "BGRA", "BGRX"].includes(this.format) && ["RGBA", "RGBX", "BGRA", "BGRX"].includes(options.format)) {
-      if (this._data instanceof VideoSampleResource) {
-        const env_1 = { stack: [], error: void 0, hasError: false };
-        try {
-          const rgbSample = __addDisposableResource(env_1, await this._data.toRgbSample({
-            timestamp: this.timestamp,
-            duration: this.duration,
-            rotation: this.rotation,
-            flip: this.flip
-          }, options.colorSpace ?? "srgb"), false);
-          if (!(rgbSample instanceof _VideoSample)) {
-            throw new TypeError("toRgbSample() must return a VideoSample.");
-          }
-          if (!["RGBA", "RGBX", "BGRA", "BGRX"].includes(rgbSample.format)) {
-            throw new Error(`Sample returned by toRgbSample was expected to have an RGB format, got '${rgbSample.format}' instead.`);
-          }
-          return await rgbSample.copyTo(destination, options);
-        } catch (e_1) {
-          env_1.error = e_1;
-          env_1.hasError = true;
-        } finally {
-          __disposeResources(env_1);
-        }
-      } else {
-        if (typeof VideoFrame === "undefined") {
-          throw new Error("For this sample, converting from a non-RGB to an RGB format requires VideoFrame to be defined.");
-        }
-        const tempFrame = this.toVideoFrame();
-        const result = await tempFrame.copyTo(destination, options);
-        tempFrame.close();
-        return result;
-      }
-    }
-    const combinedLayout = ParseVideoFrameCopyToOptions(this, options);
-    assert(this.format);
-    const destBytes = toUint8Array(destination);
-    if (destBytes.byteLength < combinedLayout.allocationSize) {
-      throw new TypeError(`Destination buffer too small. Required: ${combinedLayout.allocationSize}, Available: ${destBytes.byteLength}`);
-    }
-    const planeConfigs = getPlaneConfigs(this.format);
-    let dataPlanes;
-    if (this._data instanceof VideoSampleResource) {
-      let result = this._data.getDataPlanes();
-      if (isThenable(result))
-        result = await result;
-      if (!Array.isArray(result) || result.some((x) => !(x.data instanceof Uint8Array) || !Number.isInteger(x.stride) || x.stride < 0)) {
-        throw new TypeError('getDataPlanes() must return an array of objects with a Uint8Array "data" property and a non-negative integer "stride" property.');
-      }
-      dataPlanes = result;
-    } else if (this._data instanceof Uint8Array) {
-      assert(this._layout);
-      assert(this._layout.length === planeConfigs.length);
-      dataPlanes = this._layout.map((planeLayout, i) => {
-        const height = Math.ceil(this.codedHeight / planeConfigs[i].heightDivisor);
-        return {
-          data: this._data.subarray(planeLayout.offset, planeLayout.offset + planeLayout.stride * height),
-          stride: planeLayout.stride
-        };
-      });
-    } else {
-      const canvas = this._data;
-      const context = canvas.getContext("2d");
-      assert(context);
-      const imageData = context.getImageData(0, 0, this.codedWidth, this.codedHeight);
-      dataPlanes = [{
-        data: toUint8Array(imageData.data),
-        stride: 4 * this.codedWidth
-      }];
-    }
-    const planeLayouts = [];
-    const numPlanes = planeConfigs.length;
-    for (let planeIndex = 0; planeIndex < numPlanes; planeIndex++) {
-      const computedLayout = combinedLayout.computedLayouts[planeIndex];
-      const sourceStride = dataPlanes[planeIndex].stride;
-      const sourceData = dataPlanes[planeIndex].data;
-      let sourceOffset = computedLayout.sourceTop * sourceStride;
-      sourceOffset += computedLayout.sourceLeftBytes;
-      let destinationOffset = computedLayout.destinationOffset;
-      const rowBytes = computedLayout.sourceWidthBytes;
-      const layout = {
-        offset: destinationOffset,
-        stride: computedLayout.destinationStride
-      };
-      for (let row = 0; row < computedLayout.sourceHeight; row++) {
-        if (sourceOffset + rowBytes > sourceData.byteLength) {
-          throw new Error(`Source buffer OOB read.`);
-        }
-        if (destinationOffset + rowBytes > destBytes.byteLength) {
-          throw new Error(`Destination buffer OOB write.`);
-        }
-        const srcSub = sourceData.subarray(sourceOffset, sourceOffset + rowBytes);
-        destBytes.set(srcSub, destinationOffset);
-        sourceOffset += sourceStride;
-        destinationOffset += computedLayout.destinationStride;
-      }
-      planeLayouts.push(layout);
-    }
-    if (options.format !== void 0) {
-      const needsRgbConversion = this.format.startsWith("RGB") !== options.format.startsWith("RGB");
-      const needsAlphaConversion = this.format.includes("X") && options.format.includes("A");
-      if (needsRgbConversion || needsAlphaConversion) {
-        for (let i = 0; i < combinedLayout.allocationSize; i += 4) {
-          if (needsRgbConversion) {
-            const r = destBytes[i];
-            const b = destBytes[i + 2];
-            destBytes[i] = b;
-            destBytes[i + 2] = r;
-          }
-          if (needsAlphaConversion) {
-            destBytes[i + 3] = 255;
-          }
-        }
-      }
-    }
-    return planeLayouts;
-  }
-  /**
-   * Converts this video sample to a VideoFrame for use with the WebCodecs API. The VideoFrame returned by this
-   * method *must* be closed separately from this video sample.
-   */
-  toVideoFrame() {
-    if (this._closed) {
-      throw new Error("VideoSample is closed.");
-    }
-    assert(this._data !== null);
-    if (this._data instanceof VideoSampleResource) {
-      if (this.format === null) {
-        throw new Error("Cannot convert a VideoSampleResource-backed VideoSample to VideoFrame if format is null.");
-      }
-      const planes = this._data.getDataPlanes();
-      if (isThenable(planes)) {
-        throw new Error("Cannot convert a VideoSampleResource-backed VideoSample to VideoFrame if getDataPlanes() returns a promise.");
-      }
-      const size = planes.reduce((a, b) => a + b.data.byteLength, 0);
-      const buffer = new Uint8Array(size);
-      let offset = 0;
-      const offsets = [];
-      for (const plane of planes) {
-        buffer.set(plane.data, offset);
-        offsets.push(offset);
-        offset += plane.data.byteLength;
-      }
-      return new VideoFrame(buffer, {
-        format: this.format,
-        layout: planes.map((x, i) => ({
-          offset: offsets[i],
-          stride: x.stride
-        })),
-        codedWidth: this.codedWidth,
-        codedHeight: this.codedHeight,
-        timestamp: this.microsecondTimestamp,
-        duration: this.microsecondDuration,
-        colorSpace: this.colorSpace,
-        visibleRect: this.visibleRect,
-        displayWidth: this.squarePixelWidth,
-        // Not display* since we're not passing rotation
-        displayHeight: this.squarePixelHeight
-      });
-    } else if (isVideoFrame(this._data)) {
-      return new VideoFrame(this._data, {
-        timestamp: this.microsecondTimestamp,
-        duration: this.microsecondDuration || void 0
-        // Drag 0 duration to undefined, glitches some codecs
-      });
-    } else if (this._data instanceof Uint8Array) {
-      assert(this._layout);
-      return new VideoFrame(this._data, {
-        format: this.format,
-        codedWidth: this.codedWidth,
-        // This is technically wrong! codedWidth is a lie technically. But, since
-        codedHeight: this.codedHeight,
-        // we pass the layout (which contains the true coded width), we're good.
-        layout: this._layout,
-        timestamp: this.microsecondTimestamp,
-        duration: this.microsecondDuration || void 0,
-        colorSpace: this.colorSpace,
-        visibleRect: this.visibleRect,
-        displayWidth: this.squarePixelWidth,
-        // Not display* since we're not passing rotation
-        displayHeight: this.squarePixelHeight
-      });
-    } else {
-      return new VideoFrame(this._data, {
-        timestamp: this.microsecondTimestamp,
-        duration: this.microsecondDuration || void 0
-      });
-    }
-  }
-  draw(context, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8) {
-    let sx = 0;
-    let sy = 0;
-    let sWidth = this.displayWidth;
-    let sHeight = this.displayHeight;
-    let dx = 0;
-    let dy = 0;
-    let dWidth = this.displayWidth;
-    let dHeight = this.displayHeight;
-    if (arg5 !== void 0) {
-      sx = arg1;
-      sy = arg2;
-      sWidth = arg3;
-      sHeight = arg4;
-      dx = arg5;
-      dy = arg6;
-      if (arg7 !== void 0) {
-        dWidth = arg7;
-        dHeight = arg8;
-      } else {
-        dWidth = sWidth;
-        dHeight = sHeight;
-      }
-    } else {
-      dx = arg1;
-      dy = arg2;
-      if (arg3 !== void 0) {
-        dWidth = arg3;
-        dHeight = arg4;
-      }
-    }
-    if (!(typeof CanvasRenderingContext2D !== "undefined" && context instanceof CanvasRenderingContext2D || typeof OffscreenCanvasRenderingContext2D !== "undefined" && context instanceof OffscreenCanvasRenderingContext2D)) {
-      throw new TypeError("context must be a CanvasRenderingContext2D or OffscreenCanvasRenderingContext2D.");
-    }
-    if (!Number.isFinite(sx)) {
-      throw new TypeError("sx must be a number.");
-    }
-    if (!Number.isFinite(sy)) {
-      throw new TypeError("sy must be a number.");
-    }
-    if (!Number.isFinite(sWidth) || sWidth < 0) {
-      throw new TypeError("sWidth must be a non-negative number.");
-    }
-    if (!Number.isFinite(sHeight) || sHeight < 0) {
-      throw new TypeError("sHeight must be a non-negative number.");
-    }
-    if (!Number.isFinite(dx)) {
-      throw new TypeError("dx must be a number.");
-    }
-    if (!Number.isFinite(dy)) {
-      throw new TypeError("dy must be a number.");
-    }
-    if (!Number.isFinite(dWidth) || dWidth < 0) {
-      throw new TypeError("dWidth must be a non-negative number.");
-    }
-    if (!Number.isFinite(dHeight) || dHeight < 0) {
-      throw new TypeError("dHeight must be a non-negative number.");
-    }
-    if (this._closed) {
-      throw new Error("VideoSample is closed.");
-    }
-    ({ sx, sy, sWidth, sHeight } = this._unmapSourceRegion(sx, sy, sWidth, sHeight, this.rotation, this.flip));
-    const source = this.toCanvasImageSource();
-    context.save();
-    const centerX = dx + dWidth / 2;
-    const centerY = dy + dHeight / 2;
-    context.translate(centerX, centerY);
-    if (this.flip) {
-      context.scale(-1, 1);
-    }
-    context.rotate(this.rotation * Math.PI / 180);
-    const aspectRatioChange = this.rotation % 180 === 0 ? 1 : dWidth / dHeight;
-    context.scale(1 / aspectRatioChange, aspectRatioChange);
-    context.drawImage(source, sx, sy, sWidth, sHeight, -dWidth / 2, -dHeight / 2, dWidth, dHeight);
-    context.restore();
-  }
-  /**
-   * Draws the sample in the middle of the canvas corresponding to the context with the specified fit behavior.
-   */
-  drawWithFit(context, options) {
-    if (!(typeof CanvasRenderingContext2D !== "undefined" && context instanceof CanvasRenderingContext2D || typeof OffscreenCanvasRenderingContext2D !== "undefined" && context instanceof OffscreenCanvasRenderingContext2D)) {
-      throw new TypeError("context must be a CanvasRenderingContext2D or OffscreenCanvasRenderingContext2D.");
-    }
-    if (!options || typeof options !== "object") {
-      throw new TypeError("options must be an object.");
-    }
-    if (!["fill", "contain", "cover"].includes(options.fit)) {
-      throw new TypeError("options.fit must be 'fill', 'contain', or 'cover'.");
-    }
-    if (options.rotation !== void 0 && ![0, 90, 180, 270].includes(options.rotation)) {
-      throw new TypeError("options.rotation, when provided, must be 0, 90, 180, or 270.");
-    }
-    if (options.flip !== void 0 && typeof options.flip !== "boolean") {
-      throw new TypeError("options.flip, when provided, must be a boolean.");
-    }
-    if (options.crop !== void 0) {
-      validateCropRectangle(options.crop, "options.");
-    }
-    const canvasWidth = context.canvas.width;
-    const canvasHeight = context.canvas.height;
-    const rotation = options.rotation ?? this.rotation;
-    const flip = options.flip ?? this.flip;
-    const [rotatedWidth, rotatedHeight] = rotation % 180 === 0 ? [this.squarePixelWidth, this.squarePixelHeight] : [this.squarePixelHeight, this.squarePixelWidth];
-    let finalCrop = options.crop;
-    if (finalCrop) {
-      finalCrop = clampCropRectangle(finalCrop, rotatedWidth, rotatedHeight);
-    }
-    let dx;
-    let dy;
-    let newWidth;
-    let newHeight;
-    const { sx, sy, sWidth, sHeight } = this._unmapSourceRegion(options.crop?.left ?? 0, options.crop?.top ?? 0, options.crop?.width ?? rotatedWidth, options.crop?.height ?? rotatedHeight, rotation, flip);
-    if (options.fit === "fill") {
-      dx = 0;
-      dy = 0;
-      newWidth = canvasWidth;
-      newHeight = canvasHeight;
-    } else {
-      const [sampleWidth, sampleHeight] = options.crop ? [options.crop.width, options.crop.height] : [rotatedWidth, rotatedHeight];
-      const scale = options.fit === "contain" ? Math.min(canvasWidth / sampleWidth, canvasHeight / sampleHeight) : Math.max(canvasWidth / sampleWidth, canvasHeight / sampleHeight);
-      newWidth = sampleWidth * scale;
-      newHeight = sampleHeight * scale;
-      dx = (canvasWidth - newWidth) / 2;
-      dy = (canvasHeight - newHeight) / 2;
-    }
-    context.save();
-    const aspectRatioChange = rotation % 180 === 0 ? 1 : newWidth / newHeight;
-    context.translate(canvasWidth / 2, canvasHeight / 2);
-    if (flip) {
-      context.scale(-1, 1);
-    }
-    context.rotate(rotation * Math.PI / 180);
-    context.scale(1 / aspectRatioChange, aspectRatioChange);
-    context.translate(-canvasWidth / 2, -canvasHeight / 2);
-    context.drawImage(this.toCanvasImageSource(), sx, sy, sWidth, sHeight, dx, dy, newWidth, newHeight);
-    context.restore();
-  }
-  /** @internal */
-  _unmapSourceRegion(sx, sy, sWidth, sHeight, rotation, flip) {
-    if (flip) {
-      const rotatedWidth = rotation % 180 === 0 ? this.squarePixelWidth : this.squarePixelHeight;
-      sx = rotatedWidth - sx - sWidth;
-    }
-    if (rotation === 90) {
-      [sx, sy, sWidth, sHeight] = [
-        sy,
-        this.squarePixelHeight - sx - sWidth,
-        sHeight,
-        sWidth
-      ];
-    } else if (rotation === 180) {
-      [sx, sy] = [
-        this.squarePixelWidth - sx - sWidth,
-        this.squarePixelHeight - sy - sHeight
-      ];
-    } else if (rotation === 270) {
-      [sx, sy, sWidth, sHeight] = [
-        this.squarePixelWidth - sy - sHeight,
-        sx,
-        sHeight,
-        sWidth
-      ];
-    }
-    return { sx, sy, sWidth, sHeight };
-  }
-  /**
-   * Draws the sample onto the target canvas with fit behavior, manually mipmapping on strong downscales for quality.
-   * @internal
-   */
-  _drawWithFitAndMipmapping(targetCanvas, targetContext, options) {
-    const targetWidth = targetCanvas.width;
-    const targetHeight = targetCanvas.height;
-    const [rotatedWidth, rotatedHeight] = options.rotation % 180 === 0 ? [this.squarePixelWidth, this.squarePixelHeight] : [this.squarePixelHeight, this.squarePixelWidth];
-    const sourceWidth = options.crop ? options.crop.width : rotatedWidth;
-    const sourceHeight = options.crop ? options.crop.height : rotatedHeight;
-    let mipLevels = 0;
-    if (2 * targetWidth < sourceWidth && 2 * targetHeight < sourceHeight) {
-      mipLevels = Math.floor(Math.log2(Math.min(sourceWidth / targetWidth, sourceHeight / targetHeight)));
-    }
-    const drawWidth = targetWidth * 2 ** mipLevels;
-    const drawHeight = targetHeight * 2 ** mipLevels;
-    const { canvas, context, isNew } = mipLevels > 0 ? getTransformationCanvas(drawWidth, drawHeight) : { canvas: targetCanvas, context: targetContext, isNew: options.targetIsFresh };
-    context.imageSmoothingQuality = "high";
-    if (options.fillBlack) {
-      context.fillStyle = "black";
-      context.fillRect(0, 0, drawWidth, drawHeight);
-    } else if (!isNew) {
-      context.clearRect(0, 0, drawWidth, drawHeight);
-    }
-    this.drawWithFit(context, {
-      fit: options.fit,
-      rotation: options.rotation,
-      flip: options.flip,
-      crop: options.crop
-    });
-    context.globalCompositeOperation = "copy";
-    for (let i = mipLevels; i > 1; i--) {
-      const levelWidth = targetWidth * 2 ** i;
-      const levelHeight = targetHeight * 2 ** i;
-      context.drawImage(canvas, 0, 0, levelWidth, levelHeight, 0, 0, levelWidth / 2, levelHeight / 2);
-    }
-    context.globalCompositeOperation = "source-over";
-    if (mipLevels > 0) {
-      targetContext.imageSmoothingQuality = "high";
-      targetContext.globalCompositeOperation = "copy";
-      targetContext.drawImage(canvas, 0, 0, 2 * targetWidth, 2 * targetHeight, 0, 0, targetWidth, targetHeight);
-      targetContext.globalCompositeOperation = "source-over";
-    }
-  }
-  /**
-   * Converts this video sample to a
-   * [`CanvasImageSource`](https://udn.realityripple.com/docs/Web/API/CanvasImageSource) for drawing to a canvas.
-   *
-   * You must use the value returned by this method immediately, as any VideoFrame created internally may
-   * automatically be closed in the next microtask.
-   */
-  toCanvasImageSource() {
-    if (this._closed) {
-      throw new Error("VideoSample is closed.");
-    }
-    assert(this._data !== null);
-    if (this._data instanceof VideoSampleResource || this._data instanceof Uint8Array) {
-      const videoFrame = this.toVideoFrame();
-      queueMicrotask(() => videoFrame.close());
-      return videoFrame;
-    } else {
-      return this._data;
-    }
-  }
-  /**
-   * Transform this video sample to a new video sample given the options. Can be used to resize, rotate, flip, and
-   * crop the sample.
-   *
-   * In non-browser environments, this method will not work by default. To make it work, register a custom
-   * transformer function via {@link registerVideoSampleTransformer}.
-   */
-  async transform(options) {
-    if (!options || typeof options !== "object") {
-      throw new TypeError("options must be an object.");
-    }
-    if (options.width !== void 0 && (!Number.isInteger(options.width) || options.width <= 0)) {
-      throw new TypeError("options.width, when provided, must be a positive integer.");
-    }
-    if (options.height !== void 0 && (!Number.isInteger(options.height) || options.height <= 0)) {
-      throw new TypeError("options.height, when provided, must be a positive integer.");
-    }
-    if (options.roundDimensionsTo !== void 0 && (!Number.isInteger(options.roundDimensionsTo) || options.roundDimensionsTo <= 0)) {
-      throw new TypeError("options.roundDimensionsTo, when provided, must be a positive integer.");
-    }
-    if (options.fit !== void 0 && !["fill", "contain", "cover"].includes(options.fit)) {
-      throw new TypeError('options.fit, when provided, must be one of "fill", "contain", or "cover".');
-    }
-    if (options.width !== void 0 && options.height !== void 0 && options.fit === void 0) {
-      throw new TypeError("When both options.width and options.height are provided, options.fit must also be provided.");
-    }
-    if (options.rotate !== void 0 && ![0, 90, 180, 270].includes(options.rotate)) {
-      throw new TypeError("options.rotate, when provided, must be 0, 90, 180 or 270.");
-    }
-    if (options.flip !== void 0 && typeof options.flip !== "boolean") {
-      throw new TypeError("options.flip, when provided, must be a boolean.");
-    }
-    if (options.crop !== void 0) {
-      validateCropRectangle(options.crop, "options.");
-    }
-    if (options.alpha !== void 0 && !["keep", "discard"].includes(options.alpha)) {
-      throw new TypeError("options.alpha, when provided, must be 'keep' or 'discard'.");
-    }
-    const { rotation, flip } = composeRotationAndFlip(this.rotation, this.flip, options.rotate ?? 0, options.flip ?? false);
-    const [rotatedWidth, rotatedHeight] = rotation % 180 === 0 ? [this.squarePixelWidth, this.squarePixelHeight] : [this.squarePixelHeight, this.squarePixelWidth];
-    let finalCrop = options.crop;
-    if (finalCrop) {
-      finalCrop = clampCropRectangle(finalCrop, rotatedWidth, rotatedHeight);
-    }
-    const cropWidth = finalCrop ? finalCrop.width : rotatedWidth;
-    const cropHeight = finalCrop ? finalCrop.height : rotatedHeight;
-    const originalAspectRatio = cropWidth / cropHeight;
-    let targetWidth;
-    let targetHeight;
-    if (options.width !== void 0 && options.height === void 0) {
-      targetWidth = options.width;
-      targetHeight = targetWidth / originalAspectRatio;
-    } else if (options.width === void 0 && options.height !== void 0) {
-      targetHeight = options.height;
-      targetWidth = targetHeight * originalAspectRatio;
-    } else if (options.width !== void 0 && options.height !== void 0) {
-      targetWidth = options.width;
-      targetHeight = options.height;
-    } else {
-      targetWidth = cropWidth;
-      targetHeight = cropHeight;
-    }
-    targetWidth = roundToMultiple(targetWidth, options.roundDimensionsTo ?? 1);
-    targetHeight = roundToMultiple(targetHeight, options.roundDimensionsTo ?? 1);
-    const description = {
-      width: targetWidth,
-      height: targetHeight,
-      fit: options.fit ?? "fill",
-      rotation,
-      flip,
-      crop: finalCrop ?? {
-        left: 0,
-        top: 0,
-        width: rotatedWidth,
-        height: rotatedHeight
-      },
-      alpha: options.alpha ?? "keep"
-    };
-    for (const transformer of registeredVideoSampleTransformers) {
-      let result = transformer(this, description);
-      if (isThenable(result))
-        result = await result;
-      if (result !== null) {
-        return result;
-      }
-    }
-    const { canvas, context, isNew } = getTransformationCanvas(description.width, description.height);
-    this._drawWithFitAndMipmapping(canvas, context, {
-      fit: description.fit,
-      rotation: description.rotation,
-      flip: description.flip,
-      crop: description.crop,
-      targetIsFresh: isNew,
-      fillBlack: description.alpha === "discard"
-    });
-    return new _VideoSample(canvas, {
-      timestamp: this.timestamp,
-      duration: this.duration,
-      // Any previous rotation and flip are now baked in
-      rotation: 0,
-      flip: false
-    });
-  }
-  /** Sets the rotation metadata of this video sample. */
-  setRotation(newRotation) {
-    if (![0, 90, 180, 270].includes(newRotation)) {
-      throw new TypeError("newRotation must be 0, 90, 180, or 270.");
-    }
-    this.rotation = newRotation;
-  }
-  /** Sets the flip metadata of this video sample. */
-  setFlip(newFlip) {
-    if (typeof newFlip !== "boolean") {
-      throw new TypeError("newFlip must be a boolean.");
-    }
-    this.flip = newFlip;
-  }
-  /** Sets the presentation timestamp of this video sample, in seconds. */
-  setTimestamp(newTimestamp) {
-    if (!Number.isFinite(newTimestamp)) {
-      throw new TypeError("newTimestamp must be a number.");
-    }
-    this.timestamp = newTimestamp;
-  }
-  /** Sets the duration of this video sample, in seconds. */
-  setDuration(newDuration) {
-    if (!Number.isFinite(newDuration) || newDuration < 0) {
-      throw new TypeError("newDuration must be a non-negative number.");
-    }
-    this.duration = newDuration;
-  }
-  /** Sets the encode options used when this sample is passed to an encoder. */
-  setEncodeOptions(newEncodeOptions) {
-    if (!newEncodeOptions || typeof newEncodeOptions !== "object") {
-      throw new TypeError("newEncodeOptions must be an object.");
-    }
-    this.encodeOptions = newEncodeOptions;
-  }
-  /** Calls `.close()`. */
-  [Symbol.dispose]() {
-    this.close();
-  }
+  return value;
 };
-var registeredVideoSampleTransformers = [];
-var TRANSFORMATION_CANVAS_CACHE_MAX_SIZE = 3;
-var transformationCanvasCache = [];
-var transformationCanvasCacheNextAge = 0;
-var getTransformationCanvas = (width, height) => {
-  for (const entry of transformationCanvasCache) {
-    if (entry.canvas.width === width && entry.canvas.height === height) {
-      entry.age = transformationCanvasCacheNextAge++;
-      return { canvas: entry.canvas, context: entry.context, isNew: false };
-    }
+var readElementId = (slice) => {
+  const size = readVarIntSize(slice);
+  if (size === null) {
+    return null;
   }
-  let canvas;
-  if (typeof OffscreenCanvas !== "undefined") {
-    canvas = new OffscreenCanvas(width, height);
-  } else {
-    if (typeof window === "undefined" || typeof document === "undefined") {
-      throw new Error("Cannot transform VideoSamples in this environment. Either run in an environment with OffscreenCanvas or HTMLCanvasElement, or supply a custom VideoSample transformer using registerVideoSampleTransformer().");
-    }
-    canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
+  if (slice.remainingLength < size) {
+    return null;
   }
-  const context = canvas.getContext("2d", {
-    alpha: true,
-    willReadFrequently: false
-  });
-  if (!context) {
-    throw new Error("The '2d' canvas context is required to transform VideoSamples. Register a custom transformer using registerVideoSampleTransformer to work around this limitation.");
-  }
-  if (transformationCanvasCache.length >= TRANSFORMATION_CANVAS_CACHE_MAX_SIZE) {
-    transformationCanvasCache.splice(arrayArgmin(transformationCanvasCache, (x) => x.age), 1);
-  }
-  transformationCanvasCache.push({
-    canvas,
-    context,
-    age: transformationCanvasCacheNextAge++
-  });
-  return { canvas, context, isNew: true };
+  const id = readUnsignedInt(slice, size);
+  return id;
 };
-var VideoSampleColorSpace = class {
-  /** Creates a new VideoSampleColorSpace. */
-  constructor(init) {
-    if (init !== void 0) {
-      if (!init || typeof init !== "object") {
-        throw new TypeError("init.colorSpace, when provided, must be an object.");
-      }
-      const primariesValues = Object.keys(COLOR_PRIMARIES_MAP);
-      if (init.primaries != null && !primariesValues.includes(init.primaries)) {
-        throw new TypeError(`init.colorSpace.primaries, when provided, must be one of ${primariesValues.join(", ")}.`);
-      }
-      const transferValues = Object.keys(TRANSFER_CHARACTERISTICS_MAP);
-      if (init.transfer != null && !transferValues.includes(init.transfer)) {
-        throw new TypeError(`init.colorSpace.transfer, when provided, must be one of ${transferValues.join(", ")}.`);
-      }
-      const matrixValues = Object.keys(MATRIX_COEFFICIENTS_MAP);
-      if (init.matrix != null && !matrixValues.includes(init.matrix)) {
-        throw new TypeError(`init.colorSpace.matrix, when provided, must be one of ${matrixValues.join(", ")}.`);
-      }
-      if (init.fullRange != null && typeof init.fullRange !== "boolean") {
-        throw new TypeError("init.colorSpace.fullRange, when provided, must be a boolean.");
-      }
-    }
-    this.primaries = init?.primaries ?? null;
-    this.transfer = init?.transfer ?? null;
-    this.matrix = init?.matrix ?? null;
-    this.fullRange = init?.fullRange ?? null;
-  }
-  /** Serializes the color space to a JSON object. */
-  toJSON() {
-    return {
-      primaries: this.primaries,
-      transfer: this.transfer,
-      matrix: this.matrix,
-      fullRange: this.fullRange
-    };
-  }
-};
-var isVideoFrame = (x) => {
-  return typeof VideoFrame !== "undefined" && x instanceof VideoFrame;
-};
-var clampCropRectangle = (crop, outerWidth, outerHeight) => {
-  const left = Math.min(crop.left, outerWidth);
-  const top = Math.min(crop.top, outerHeight);
-  const width = Math.min(crop.width, outerWidth - left);
-  const height = Math.min(crop.height, outerHeight - top);
-  assert(width >= 0);
-  assert(height >= 0);
-  return { left, top, width, height };
-};
-var validateCropRectangle = (crop, prefix) => {
-  if (!crop || typeof crop !== "object") {
-    throw new TypeError(prefix + "crop, when provided, must be an object.");
-  }
-  if (!Number.isInteger(crop.left) || crop.left < 0) {
-    throw new TypeError(prefix + "crop.left must be a non-negative integer.");
-  }
-  if (!Number.isInteger(crop.top) || crop.top < 0) {
-    throw new TypeError(prefix + "crop.top must be a non-negative integer.");
-  }
-  if (!Number.isInteger(crop.width) || crop.width < 0) {
-    throw new TypeError(prefix + "crop.width must be a non-negative integer.");
-  }
-  if (!Number.isInteger(crop.height) || crop.height < 0) {
-    throw new TypeError(prefix + "crop.height must be a non-negative integer.");
-  }
-};
-var validateVideoFrameCopyToOptions = (options) => {
-  if (!options || typeof options !== "object") {
-    throw new TypeError("options must be an object.");
-  }
-  if (options.colorSpace !== void 0 && !["display-p3", "srgb"].includes(options.colorSpace)) {
-    throw new TypeError("options.colorSpace, when provided, must be 'display-p3' or 'srgb'.");
-  }
-  if (options.format !== void 0 && typeof options.format !== "string") {
-    throw new TypeError("options.format, when provided, must be a string.");
-  }
-  if (options.layout !== void 0) {
-    if (!Array.isArray(options.layout)) {
-      throw new TypeError("options.layout, when provided, must be an array.");
-    }
-    for (const plane of options.layout) {
-      if (!plane || typeof plane !== "object") {
-        throw new TypeError("Each entry in options.layout must be an object.");
-      }
-      if (!Number.isInteger(plane.offset) || plane.offset < 0) {
-        throw new TypeError("plane.offset must be a non-negative integer.");
-      }
-      if (!Number.isInteger(plane.stride) || plane.stride < 0) {
-        throw new TypeError("plane.stride must be a non-negative integer.");
-      }
-    }
-  }
-  if (options.rect !== void 0) {
-    if (!options.rect || typeof options.rect !== "object") {
-      throw new TypeError("options.rect, when provided, must be an object.");
-    }
-    if (options.rect.x !== void 0 && (!Number.isInteger(options.rect.x) || options.rect.x < 0)) {
-      throw new TypeError("options.rect.x, when provided, must be a non-negative integer.");
-    }
-    if (options.rect.y !== void 0 && (!Number.isInteger(options.rect.y) || options.rect.y < 0)) {
-      throw new TypeError("options.rect.y, when provided, must be a non-negative integer.");
-    }
-    if (options.rect.width !== void 0 && (!Number.isInteger(options.rect.width) || options.rect.width < 0)) {
-      throw new TypeError("options.rect.width, when provided, must be a non-negative integer.");
-    }
-    if (options.rect.height !== void 0 && (!Number.isInteger(options.rect.height) || options.rect.height < 0)) {
-      throw new TypeError("options.rect.height, when provided, must be a non-negative integer.");
-    }
-  }
-};
-var createDefaultPlaneLayout = (format, codedWidth, codedHeight) => {
-  const planes = getPlaneConfigs(format);
-  const layouts = [];
-  let currentOffset = 0;
-  for (const plane of planes) {
-    const planeWidth = Math.ceil(codedWidth / plane.widthDivisor);
-    const planeHeight = Math.ceil(codedHeight / plane.heightDivisor);
-    const stride = planeWidth * plane.sampleBytes;
-    const planeSize = stride * planeHeight;
-    layouts.push({
-      offset: currentOffset,
-      stride
-    });
-    currentOffset += planeSize;
-  }
-  return layouts;
-};
-var getPlaneConfigs = (format) => {
-  const yuv = (yBytes, uvBytes, subX, subY, hasAlpha) => {
-    const configs = [
-      { sampleBytes: yBytes, widthDivisor: 1, heightDivisor: 1 },
-      { sampleBytes: uvBytes, widthDivisor: subX, heightDivisor: subY },
-      { sampleBytes: uvBytes, widthDivisor: subX, heightDivisor: subY }
-    ];
-    if (hasAlpha) {
-      configs.push({ sampleBytes: yBytes, widthDivisor: 1, heightDivisor: 1 });
-    }
-    return configs;
-  };
-  switch (format) {
-    case "I420":
-      return yuv(1, 1, 2, 2, false);
-    case "I420P10":
-    case "I420P12":
-      return yuv(2, 2, 2, 2, false);
-    case "I420A":
-      return yuv(1, 1, 2, 2, true);
-    case "I420AP10":
-    case "I420AP12":
-      return yuv(2, 2, 2, 2, true);
-    case "I422":
-      return yuv(1, 1, 2, 1, false);
-    case "I422P10":
-    case "I422P12":
-      return yuv(2, 2, 2, 1, false);
-    case "I422A":
-      return yuv(1, 1, 2, 1, true);
-    case "I422AP10":
-    case "I422AP12":
-      return yuv(2, 2, 2, 1, true);
-    case "I444":
-      return yuv(1, 1, 1, 1, false);
-    case "I444P10":
-    case "I444P12":
-      return yuv(2, 2, 1, 1, false);
-    case "I444A":
-      return yuv(1, 1, 1, 1, true);
-    case "I444AP10":
-    case "I444AP12":
-      return yuv(2, 2, 1, 1, true);
-    case "NV12":
-      return [
-        { sampleBytes: 1, widthDivisor: 1, heightDivisor: 1 },
-        { sampleBytes: 2, widthDivisor: 2, heightDivisor: 2 }
-        // Interleaved U and V
-      ];
-    case "RGBA":
-    case "RGBX":
-    case "BGRA":
-    case "BGRX":
-      return [
-        { sampleBytes: 4, widthDivisor: 1, heightDivisor: 1 }
-      ];
-    default:
-      assertNever(format);
-      assert(false);
-  }
-};
-var ParseVideoFrameCopyToOptions = (sample, options) => {
-  const defaultRect = {
-    left: 0,
-    top: 0,
-    width: sample.codedWidth,
-    height: sample.codedHeight
-  };
-  const overrideRect = options.rect;
-  const parsedRect = ParseVisibleRect(defaultRect, overrideRect, sample.codedWidth, sample.codedHeight, sample.format);
-  const optLayout = options.layout;
-  let format;
-  if (!options.format || options.format === sample.format) {
-    format = sample.format;
-  } else if (["RGBA", "RGBX", "BGRA", "BGRX"].includes(options.format)) {
-    format = options.format;
-  } else {
-    throw new Error("NotSupportedError: Invalid destination format.");
-  }
-  return ComputeLayoutAndAllocationSize(parsedRect, format, optLayout);
-};
-var ParseVisibleRect = (defaultRect, overrideRect, codedWidth, codedHeight, format) => {
-  const sourceRect = { ...defaultRect };
-  if (overrideRect !== void 0) {
-    if (overrideRect.width === 0 || overrideRect.height === 0) {
-      throw new TypeError("visibleRect dimensions cannot be zero.");
-    }
-    if ((overrideRect.x || 0) + (overrideRect.width || 0) > codedWidth) {
-      throw new TypeError("visibleRect exceeds codedWidth.");
-    }
-    if ((overrideRect.y || 0) + (overrideRect.height || 0) > codedHeight) {
-      throw new TypeError("visibleRect exceeds codedHeight.");
-    }
-    sourceRect.x = overrideRect.x || 0;
-    sourceRect.y = overrideRect.y || 0;
-    sourceRect.width = overrideRect.width || 0;
-    sourceRect.height = overrideRect.height || 0;
-  }
-  const validAlignment = VerifyRectOffsetAlignment(format, sourceRect);
-  if (!validAlignment) {
-    throw new TypeError("visibleRect alignment is invalid for the format.");
-  }
-  return sourceRect;
-};
-var VerifyRectOffsetAlignment = (format, rect) => {
-  if (format === null)
-    return true;
-  const planes = getPlaneConfigs(format);
-  for (let planeIndex = 0; planeIndex < planes.length; planeIndex++) {
-    const plane = planes[planeIndex];
-    const sampleWidth = plane.widthDivisor;
-    const sampleHeight = plane.heightDivisor;
-    if ((rect.x || 0) % sampleWidth !== 0)
-      return false;
-    if ((rect.y || 0) % sampleHeight !== 0)
-      return false;
-  }
-  return true;
-};
-var ComputeLayoutAndAllocationSize = (parsedRect, format, layout) => {
-  const planes = getPlaneConfigs(format);
-  const numPlanes = planes.length;
-  if (layout !== void 0 && layout.length !== numPlanes) {
-    throw new TypeError(`Layout must have ${numPlanes} planes.`);
-  }
-  let minAllocationSize = 0;
-  const computedLayouts = [];
-  const endOffsets = [];
-  for (let planeIndex = 0; planeIndex < numPlanes; planeIndex++) {
-    const plane = planes[planeIndex];
-    const sampleBytes = plane.sampleBytes;
-    const sampleWidth = plane.widthDivisor;
-    const sampleHeight = plane.heightDivisor;
-    const computedLayout = {
-      destinationOffset: 0,
-      destinationStride: 0,
-      sourceTop: 0,
-      sourceHeight: 0,
-      sourceLeftBytes: 0,
-      sourceWidthBytes: 0
-    };
-    computedLayout.sourceTop = Math.ceil(Math.trunc(parsedRect.y || 0) / sampleHeight);
-    computedLayout.sourceHeight = Math.ceil(Math.trunc(parsedRect.height || 0) / sampleHeight);
-    computedLayout.sourceLeftBytes = Math.floor(Math.trunc(parsedRect.x || 0) / sampleWidth) * sampleBytes;
-    computedLayout.sourceWidthBytes = Math.floor(Math.trunc(parsedRect.width || 0) / sampleWidth) * sampleBytes;
-    if (layout !== void 0) {
-      const planeLayout = layout[planeIndex];
-      if (planeLayout.stride < computedLayout.sourceWidthBytes) {
-        throw new TypeError(`Stride for plane ${planeIndex} is too small.`);
-      }
-      computedLayout.destinationOffset = planeLayout.offset;
-      computedLayout.destinationStride = planeLayout.stride;
-    } else {
-      computedLayout.destinationOffset = minAllocationSize;
-      computedLayout.destinationStride = computedLayout.sourceWidthBytes;
-    }
-    const planeSize = computedLayout.destinationStride * computedLayout.sourceHeight;
-    const planeEnd = planeSize + computedLayout.destinationOffset;
-    if (planeEnd > 4294967295) {
-      throw new TypeError("Allocation size exceeds limit.");
-    }
-    endOffsets.push(planeEnd);
-    minAllocationSize = Math.max(minAllocationSize, planeEnd);
-    for (let earlierPlaneIndex = 0; earlierPlaneIndex < planeIndex; earlierPlaneIndex++) {
-      const earlierLayout = computedLayouts[earlierPlaneIndex];
-      if (endOffsets[planeIndex] <= earlierLayout.destinationOffset || endOffsets[earlierPlaneIndex] <= computedLayout.destinationOffset) {
-        continue;
-      }
-      throw new TypeError("Planes overlap.");
-    }
-    computedLayouts.push(computedLayout);
-  }
-  return {
-    allocationSize: minAllocationSize,
-    computedLayouts
-  };
-};
-var AUDIO_SAMPLE_FORMATS = /* @__PURE__ */ new Set(["f32", "f32-planar", "s16", "s16-planar", "s32", "s32-planar", "u8", "u8-planar"]);
-var AudioSampleResource = class {
-  constructor() {
-    this._referenceCount = 0;
-  }
-};
-var AudioSample = class _AudioSample {
-  /** The presentation timestamp of the sample in microseconds. */
-  get microsecondTimestamp() {
-    return Math.trunc(SECOND_TO_MICROSECOND_FACTOR * this.timestamp);
-  }
-  /** The duration of the sample in microseconds. */
-  get microsecondDuration() {
-    return Math.trunc(SECOND_TO_MICROSECOND_FACTOR * this.duration);
-  }
-  constructor(init) {
-    this._closed = false;
-    if (isAudioData(init)) {
-      if (init.format === null) {
-        throw new TypeError("AudioData with null format is not supported.");
-      }
-      this._data = init;
-      this.format = init.format;
-      this.sampleRate = init.sampleRate;
-      this.numberOfFrames = init.numberOfFrames;
-      this.numberOfChannels = init.numberOfChannels;
-      this.timestamp = init.timestamp / 1e6;
-      this.duration = init.numberOfFrames / init.sampleRate;
-    } else if (init instanceof AudioSampleResource) {
-      this._data = init;
-      init._referenceCount++;
-      this.format = init.getFormat();
-      if (!AUDIO_SAMPLE_FORMATS.has(this.format)) {
-        throw new TypeError("getFormat() must return an AudioSampleFormat.");
-      }
-      this.sampleRate = init.getSampleRate();
-      if (!Number.isInteger(this.sampleRate) || this.sampleRate <= 0) {
-        throw new TypeError("getSampleRate() must return a positive integer.");
-      }
-      this.numberOfFrames = init.getNumberOfFrames();
-      if (!Number.isInteger(this.numberOfFrames) || this.numberOfFrames < 0) {
-        throw new TypeError("getNumberOfFrames() must return a non-negative integer.");
-      }
-      this.numberOfChannels = init.getNumberOfChannels();
-      if (!Number.isInteger(this.numberOfChannels) || this.numberOfChannels <= 0) {
-        throw new TypeError("getNumberOfChannels() must return a positive integer.");
-      }
-      this.timestamp = init.getTimestamp();
-      if (!Number.isFinite(this.timestamp)) {
-        throw new TypeError("getTimestamp() must return a finite number.");
-      }
-      this.duration = this.numberOfFrames / this.sampleRate;
-    } else {
-      if (!init || typeof init !== "object") {
-        throw new TypeError("Invalid AudioDataInit: must be an object.");
-      }
-      if (!AUDIO_SAMPLE_FORMATS.has(init.format)) {
-        throw new TypeError("Invalid AudioDataInit: invalid format.");
-      }
-      if (!Number.isFinite(init.sampleRate) || init.sampleRate <= 0) {
-        throw new TypeError("Invalid AudioDataInit: sampleRate must be > 0.");
-      }
-      if (!Number.isInteger(init.numberOfChannels) || init.numberOfChannels === 0) {
-        throw new TypeError("Invalid AudioDataInit: numberOfChannels must be an integer > 0.");
-      }
-      if (!Number.isFinite(init?.timestamp)) {
-        throw new TypeError("init.timestamp must be a number.");
-      }
-      const numberOfFrames = init.data.byteLength / (getBytesPerSample(init.format) * init.numberOfChannels);
-      if (!Number.isInteger(numberOfFrames)) {
-        throw new TypeError("Invalid AudioDataInit: data size is not a multiple of frame size.");
-      }
-      this.format = init.format;
-      this.sampleRate = init.sampleRate;
-      this.numberOfFrames = numberOfFrames;
-      this.numberOfChannels = init.numberOfChannels;
-      this.timestamp = init.timestamp;
-      this.duration = numberOfFrames / init.sampleRate;
-      let dataBuffer;
-      if (init.data instanceof ArrayBuffer) {
-        dataBuffer = new Uint8Array(init.data);
-      } else if (ArrayBuffer.isView(init.data)) {
-        dataBuffer = new Uint8Array(init.data.buffer, init.data.byteOffset, init.data.byteLength);
-      } else {
-        throw new TypeError("Invalid AudioDataInit: data is not a BufferSource.");
-      }
-      const expectedSize = this.numberOfFrames * this.numberOfChannels * getBytesPerSample(this.format);
-      if (dataBuffer.byteLength < expectedSize) {
-        throw new TypeError("Invalid AudioDataInit: insufficient data size.");
-      }
-      this._data = dataBuffer;
-    }
-    finalizationRegistry?.register(this, { type: "audio", data: this._data }, this);
-  }
-  /** Returns the number of bytes required to hold the audio sample's data as specified by the given options. */
-  allocationSize(options) {
-    if (!options || typeof options !== "object") {
-      throw new TypeError("options must be an object.");
-    }
-    if (!Number.isInteger(options.planeIndex) || options.planeIndex < 0) {
-      throw new TypeError("planeIndex must be a non-negative integer.");
-    }
-    if (options.format !== void 0 && !AUDIO_SAMPLE_FORMATS.has(options.format)) {
-      throw new TypeError("Invalid format.");
-    }
-    if (options.frameOffset !== void 0 && (!Number.isInteger(options.frameOffset) || options.frameOffset < 0)) {
-      throw new TypeError("frameOffset must be a non-negative integer.");
-    }
-    if (options.frameCount !== void 0 && (!Number.isInteger(options.frameCount) || options.frameCount < 0)) {
-      throw new TypeError("frameCount must be a non-negative integer.");
-    }
-    if (this._closed) {
-      throw new Error("AudioSample is closed.");
-    }
-    const destFormat = options.format ?? this.format;
-    const frameOffset = options.frameOffset ?? 0;
-    if (frameOffset >= this.numberOfFrames) {
-      throw new RangeError("frameOffset out of range");
-    }
-    const copyFrameCount = options.frameCount !== void 0 ? options.frameCount : this.numberOfFrames - frameOffset;
-    if (copyFrameCount > this.numberOfFrames - frameOffset) {
-      throw new RangeError("frameCount out of range");
-    }
-    const bytesPerSample = getBytesPerSample(destFormat);
-    const isPlanar = formatIsPlanar(destFormat);
-    if (isPlanar && options.planeIndex >= this.numberOfChannels) {
-      throw new RangeError("planeIndex out of range");
-    }
-    if (!isPlanar && options.planeIndex !== 0) {
-      throw new RangeError("planeIndex out of range");
-    }
-    const elementCount = isPlanar ? copyFrameCount : copyFrameCount * this.numberOfChannels;
-    return elementCount * bytesPerSample;
-  }
-  /** Copies the audio sample's data to an ArrayBuffer or ArrayBufferView as specified by the given options. */
-  copyTo(destination, options) {
-    if (!isAllowSharedBufferSource(destination)) {
-      throw new TypeError("destination must be an ArrayBuffer or an ArrayBuffer view.");
-    }
-    if (!options || typeof options !== "object") {
-      throw new TypeError("options must be an object.");
-    }
-    if (!Number.isInteger(options.planeIndex) || options.planeIndex < 0) {
-      throw new TypeError("planeIndex must be a non-negative integer.");
-    }
-    if (options.format !== void 0 && !AUDIO_SAMPLE_FORMATS.has(options.format)) {
-      throw new TypeError("Invalid format.");
-    }
-    if (options.frameOffset !== void 0 && (!Number.isInteger(options.frameOffset) || options.frameOffset < 0)) {
-      throw new TypeError("frameOffset must be a non-negative integer.");
-    }
-    if (options.frameCount !== void 0 && (!Number.isInteger(options.frameCount) || options.frameCount < 0)) {
-      throw new TypeError("frameCount must be a non-negative integer.");
-    }
-    if (this._closed) {
-      throw new Error("AudioSample is closed.");
-    }
-    const { format, frameCount: optFrameCount, frameOffset: optFrameOffset } = options;
-    let { planeIndex } = options;
-    let srcFormat = this.format;
-    const destFormat = format ?? this.format;
-    if (!destFormat)
-      throw new Error("Destination format not determined");
-    const numFrames = this.numberOfFrames;
-    const numChannels = this.numberOfChannels;
-    const frameOffset = optFrameOffset ?? 0;
-    if (frameOffset >= numFrames) {
-      throw new RangeError("frameOffset out of range");
-    }
-    const copyFrameCount = optFrameCount !== void 0 ? optFrameCount : numFrames - frameOffset;
-    if (copyFrameCount > numFrames - frameOffset) {
-      throw new RangeError("frameCount out of range");
-    }
-    const destBytesPerSample = getBytesPerSample(destFormat);
-    const destIsPlanar = formatIsPlanar(destFormat);
-    if (destIsPlanar && planeIndex >= numChannels) {
-      throw new RangeError("planeIndex out of range");
-    }
-    if (!destIsPlanar && planeIndex !== 0) {
-      throw new RangeError("planeIndex out of range");
-    }
-    const destElementCount = destIsPlanar ? copyFrameCount : copyFrameCount * numChannels;
-    const requiredSize = destElementCount * destBytesPerSample;
-    if (destination.byteLength < requiredSize) {
-      throw new RangeError("Destination buffer is too small");
-    }
-    const destView = toDataView(destination);
-    const writeFn = getWriteFunction(destFormat);
-    if (isAudioData(this._data)) {
-      if (isWebKit() && numChannels > 2 && destFormat !== srcFormat) {
-        doAudioDataCopyToWebKitWorkaround(this._data, destView, srcFormat, destFormat, numChannels, planeIndex, frameOffset, copyFrameCount);
-        return;
-      } else {
-        try {
-          this._data.copyTo(destination, {
-            planeIndex,
-            frameOffset,
-            frameCount: copyFrameCount,
-            format: destFormat
-          });
-          return;
-        } catch (error) {
-          if (destFormat === "f32-planar") {
-            throw error;
-          }
-          srcFormat = "f32-planar";
-        }
-      }
-    }
-    const readFn = getReadFunction(srcFormat);
-    const srcBytesPerSample = getBytesPerSample(srcFormat);
-    const srcIsPlanar = formatIsPlanar(srcFormat);
-    let uint8Data;
-    if (this._data instanceof AudioSampleResource) {
-      const getDataPlaneValidated = (index) => {
-        const result = this._data.getDataPlane(index);
-        if (!(result instanceof Uint8Array)) {
-          throw new TypeError("getDataPlane() must return a Uint8Array.");
-        }
-        const expectedSize = numFrames * srcBytesPerSample * (srcIsPlanar ? 1 : numChannels);
-        if (result.byteLength !== expectedSize) {
-          throw new TypeError(`Data plane ${index} has invalid size. Expected exactly ${expectedSize} bytes, got ${result.byteLength} bytes.`);
-        }
-        return result;
-      };
-      if (srcIsPlanar) {
-        if (destIsPlanar) {
-          uint8Data = getDataPlaneValidated(planeIndex);
-          planeIndex = 0;
-        } else {
-          uint8Data = new Uint8Array(numFrames * srcBytesPerSample * numChannels);
-          for (let ch = 0; ch < numChannels; ch++) {
-            const planeData = getDataPlaneValidated(ch);
-            uint8Data.set(planeData, ch * numFrames * srcBytesPerSample);
-          }
-        }
-      } else {
-        uint8Data = getDataPlaneValidated(0);
-      }
-    } else if (this._data instanceof Uint8Array) {
-      uint8Data = this._data;
-    } else {
-      assert(srcFormat === "f32-planar");
-      if (destIsPlanar) {
-        uint8Data = new Uint8Array(this._data.allocationSize({
-          format: "f32-planar",
-          planeIndex
-        }));
-        this._data.copyTo(uint8Data, {
-          format: "f32-planar",
-          planeIndex
-        });
-        planeIndex = 0;
-      } else {
-        uint8Data = new Uint8Array(this._data.allocationSize({
-          format: "f32-planar",
-          planeIndex: 0
-        }) * numChannels);
-        for (let ch = 0; ch < numChannels; ch++) {
-          this._data.copyTo(uint8Data.subarray(ch * numFrames * srcBytesPerSample, (ch + 1) * numFrames * srcBytesPerSample), {
-            format: "f32-planar",
-            planeIndex: ch
-          });
-        }
-      }
-    }
-    const srcView = toDataView(uint8Data);
-    for (let i = 0; i < copyFrameCount; i++) {
-      if (destIsPlanar) {
-        const destOffset = i * destBytesPerSample;
-        let srcOffset;
-        if (srcIsPlanar) {
-          srcOffset = (planeIndex * numFrames + (i + frameOffset)) * srcBytesPerSample;
-        } else {
-          srcOffset = ((i + frameOffset) * numChannels + planeIndex) * srcBytesPerSample;
-        }
-        const normalized = readFn(srcView, srcOffset);
-        writeFn(destView, destOffset, normalized);
-      } else {
-        for (let ch = 0; ch < numChannels; ch++) {
-          const destIndex = i * numChannels + ch;
-          const destOffset = destIndex * destBytesPerSample;
-          let srcOffset;
-          if (srcIsPlanar) {
-            srcOffset = (ch * numFrames + (i + frameOffset)) * srcBytesPerSample;
-          } else {
-            srcOffset = ((i + frameOffset) * numChannels + ch) * srcBytesPerSample;
-          }
-          const normalized = readFn(srcView, srcOffset);
-          writeFn(destView, destOffset, normalized);
-        }
-      }
-    }
-  }
-  /** Clones this audio sample. */
-  clone() {
-    if (this._closed) {
-      throw new Error("AudioSample is closed.");
-    }
-    if (this._data instanceof AudioSampleResource) {
-      const sample = new _AudioSample(this._data);
-      sample.setTimestamp(this.timestamp);
-      return sample;
-    } else if (isAudioData(this._data)) {
-      const sample = new _AudioSample(this._data.clone());
-      sample.setTimestamp(this.timestamp);
-      return sample;
-    } else {
-      return new _AudioSample({
-        format: this.format,
-        sampleRate: this.sampleRate,
-        numberOfFrames: this.numberOfFrames,
-        numberOfChannels: this.numberOfChannels,
-        timestamp: this.timestamp,
-        data: this._data
-      });
-    }
-  }
-  /**
-   * Returns a new {@link AudioSample} containing only the frames in the range [startFrame, endFrame). Both bounds
-   * must lie within this sample's range of frames. The returned sample's timestamp is shifted to match the start of
-   * the trimmed section.
-   */
-  trim(startFrame, endFrame = this.numberOfFrames) {
-    if (!Number.isInteger(startFrame) || startFrame < 0) {
-      throw new TypeError("startFrame must be a non-negative integer.");
-    }
-    if (!Number.isInteger(endFrame) || endFrame < 0) {
-      throw new TypeError("endFrame must be a non-negative integer.");
-    }
-    if (startFrame > this.numberOfFrames) {
-      throw new RangeError("startFrame out of range.");
-    }
-    if (endFrame > this.numberOfFrames) {
-      throw new RangeError("endFrame out of range.");
-    }
-    if (endFrame < startFrame) {
-      throw new RangeError("endFrame must not be less than startFrame.");
-    }
-    if (this._closed) {
-      throw new Error("AudioSample is closed.");
-    }
-    const frameCount = endFrame - startFrame;
-    const bytesPerSample = getBytesPerSample(this.format);
-    let data;
-    if (formatIsPlanar(this.format)) {
-      const planeSize = frameCount * bytesPerSample;
-      data = new Uint8Array(planeSize * this.numberOfChannels);
-      if (frameCount > 0) {
-        for (let i = 0; i < this.numberOfChannels; i++) {
-          this.copyTo(data.subarray(i * planeSize, (i + 1) * planeSize), {
-            planeIndex: i,
-            format: this.format,
-            frameOffset: startFrame,
-            frameCount
-          });
-        }
-      }
-    } else {
-      data = new Uint8Array(frameCount * this.numberOfChannels * bytesPerSample);
-      if (frameCount > 0) {
-        this.copyTo(data, {
-          planeIndex: 0,
-          format: this.format,
-          frameOffset: startFrame,
-          frameCount
-        });
-      }
-    }
-    return new _AudioSample({
-      data,
-      format: this.format,
-      sampleRate: this.sampleRate,
-      numberOfChannels: this.numberOfChannels,
-      timestamp: this.timestamp + startFrame / this.sampleRate
-    });
-  }
-  /**
-   * Closes this audio sample, releasing held resources. Audio samples should be closed as soon as they are not
-   * needed anymore.
-   */
-  close() {
-    if (this._closed) {
-      return;
-    }
-    finalizationRegistry?.unregister(this);
-    if (this._data instanceof AudioSampleResource) {
-      this._data._referenceCount--;
-      if (this._data._referenceCount === 0) {
-        this._data.close();
-      }
-    } else if (isAudioData(this._data)) {
-      this._data.close();
-    } else {
-      this._data = new Uint8Array(0);
-    }
-    this._closed = true;
-  }
-  /**
-   * Converts this audio sample to an AudioData for use with the WebCodecs API. The AudioData returned by this
-   * method *must* be closed separately from this audio sample.
-   */
-  toAudioData() {
-    if (this._closed) {
-      throw new Error("AudioSample is closed.");
-    }
-    if (this._data instanceof AudioSampleResource) {
-      return this._createAudioDataFromData();
-    } else if (isAudioData(this._data)) {
-      if (this._data.timestamp === this.microsecondTimestamp) {
-        return this._data.clone();
-      } else {
-        return this._createAudioDataFromData();
-      }
-    } else {
-      return new AudioData({
-        format: this.format,
-        sampleRate: this.sampleRate,
-        numberOfFrames: this.numberOfFrames,
-        numberOfChannels: this.numberOfChannels,
-        timestamp: this.microsecondTimestamp,
-        data: this._data.buffer instanceof ArrayBuffer ? this._data.buffer : this._data.slice()
-        // In the case of SharedArrayBuffer, convert to ArrayBuffer
-      });
-    }
-  }
-  /** @internal */
-  _createAudioDataFromData() {
-    if (formatIsPlanar(this.format)) {
-      const size = this.allocationSize({ planeIndex: 0, format: this.format });
-      const data = new ArrayBuffer(size * this.numberOfChannels);
-      for (let i = 0; i < this.numberOfChannels; i++) {
-        this.copyTo(new Uint8Array(data, i * size, size), { planeIndex: i, format: this.format });
-      }
-      return new AudioData({
-        format: this.format,
-        sampleRate: this.sampleRate,
-        numberOfFrames: this.numberOfFrames,
-        numberOfChannels: this.numberOfChannels,
-        timestamp: this.microsecondTimestamp,
-        data
-      });
-    } else {
-      const data = new ArrayBuffer(this.allocationSize({ planeIndex: 0, format: this.format }));
-      this.copyTo(data, { planeIndex: 0, format: this.format });
-      return new AudioData({
-        format: this.format,
-        sampleRate: this.sampleRate,
-        numberOfFrames: this.numberOfFrames,
-        numberOfChannels: this.numberOfChannels,
-        timestamp: this.microsecondTimestamp,
-        data
-      });
-    }
-  }
-  /** Convert this audio sample to an AudioBuffer for use with the Web Audio API. */
-  toAudioBuffer() {
-    if (this._closed) {
-      throw new Error("AudioSample is closed.");
-    }
-    const audioBuffer = new AudioBuffer({
-      numberOfChannels: this.numberOfChannels,
-      length: this.numberOfFrames,
-      sampleRate: this.sampleRate
-    });
-    const dataBytes = new Float32Array(this.allocationSize({ planeIndex: 0, format: "f32-planar" }) / 4);
-    for (let i = 0; i < this.numberOfChannels; i++) {
-      this.copyTo(dataBytes, { planeIndex: i, format: "f32-planar" });
-      audioBuffer.copyToChannel(dataBytes, i);
-    }
-    return audioBuffer;
-  }
-  /** Sets the presentation timestamp of this audio sample, in seconds. */
-  setTimestamp(newTimestamp) {
-    if (!Number.isFinite(newTimestamp)) {
-      throw new TypeError("newTimestamp must be a number.");
-    }
-    this.timestamp = newTimestamp;
-  }
-  /** Calls `.close()`. */
-  [Symbol.dispose]() {
-    this.close();
-  }
-  /** @internal */
-  static *_fromAudioBuffer(audioBuffer, timestamp) {
-    if (!(audioBuffer instanceof AudioBuffer)) {
-      throw new TypeError("audioBuffer must be an AudioBuffer.");
-    }
-    const MAX_FLOAT_COUNT = 48e3 * 5;
-    const numberOfChannels = audioBuffer.numberOfChannels;
-    const sampleRate = audioBuffer.sampleRate;
-    const totalFrames = audioBuffer.length;
-    const maxFramesPerChunk = Math.floor(MAX_FLOAT_COUNT / numberOfChannels);
-    let currentRelativeFrame = 0;
-    let remainingFrames = totalFrames;
-    while (remainingFrames > 0) {
-      const framesToCopy = Math.min(maxFramesPerChunk, remainingFrames);
-      const chunkData = new Float32Array(numberOfChannels * framesToCopy);
-      for (let channel = 0; channel < numberOfChannels; channel++) {
-        audioBuffer.copyFromChannel(chunkData.subarray(channel * framesToCopy, (channel + 1) * framesToCopy), channel, currentRelativeFrame);
-      }
-      yield new _AudioSample({
-        format: "f32-planar",
-        sampleRate,
-        numberOfFrames: framesToCopy,
-        numberOfChannels,
-        timestamp: timestamp + currentRelativeFrame / sampleRate,
-        data: chunkData
-      });
-      currentRelativeFrame += framesToCopy;
-      remainingFrames -= framesToCopy;
-    }
-  }
-  /**
-   * Creates AudioSamples from an AudioBuffer, starting at the given timestamp in seconds. Typically creates exactly
-   * one sample, but may create multiple if the AudioBuffer is exceedingly large.
-   */
-  static fromAudioBuffer(audioBuffer, timestamp) {
-    if (!(audioBuffer instanceof AudioBuffer)) {
-      throw new TypeError("audioBuffer must be an AudioBuffer.");
-    }
-    const MAX_FLOAT_COUNT = 48e3 * 5;
-    const numberOfChannels = audioBuffer.numberOfChannels;
-    const sampleRate = audioBuffer.sampleRate;
-    const totalFrames = audioBuffer.length;
-    const maxFramesPerChunk = Math.floor(MAX_FLOAT_COUNT / numberOfChannels);
-    let currentRelativeFrame = 0;
-    let remainingFrames = totalFrames;
-    const result = [];
-    while (remainingFrames > 0) {
-      const framesToCopy = Math.min(maxFramesPerChunk, remainingFrames);
-      const chunkData = new Float32Array(numberOfChannels * framesToCopy);
-      for (let channel = 0; channel < numberOfChannels; channel++) {
-        audioBuffer.copyFromChannel(chunkData.subarray(channel * framesToCopy, (channel + 1) * framesToCopy), channel, currentRelativeFrame);
-      }
-      const audioSample = new _AudioSample({
-        format: "f32-planar",
-        sampleRate,
-        numberOfFrames: framesToCopy,
-        numberOfChannels,
-        timestamp: timestamp + currentRelativeFrame / sampleRate,
-        data: chunkData
-      });
-      result.push(audioSample);
-      currentRelativeFrame += framesToCopy;
-      remainingFrames -= framesToCopy;
-    }
-    return result;
-  }
-};
-var getBytesPerSample = (format) => {
-  switch (format) {
-    case "u8":
-    case "u8-planar":
-      return 1;
-    case "s16":
-    case "s16-planar":
-      return 2;
-    case "s32":
-    case "s32-planar":
-      return 4;
-    case "f32":
-    case "f32-planar":
-      return 4;
-    default:
-      throw new Error("Unknown AudioSampleFormat");
-  }
-};
-var formatIsPlanar = (format) => {
-  switch (format) {
-    case "u8-planar":
-    case "s16-planar":
-    case "s32-planar":
-    case "f32-planar":
-      return true;
-    default:
-      return false;
-  }
-};
-var getReadFunction = (format) => {
-  switch (format) {
-    case "u8":
-    case "u8-planar":
-      return (view3, offset) => (view3.getUint8(offset) - 128) / 128;
-    case "s16":
-    case "s16-planar":
-      return (view3, offset) => view3.getInt16(offset, true) / 32768;
-    case "s32":
-    case "s32-planar":
-      return (view3, offset) => view3.getInt32(offset, true) / 2147483648;
-    case "f32":
-    case "f32-planar":
-      return (view3, offset) => view3.getFloat32(offset, true);
-  }
-};
-var getWriteFunction = (format) => {
-  switch (format) {
-    case "u8":
-    case "u8-planar":
-      return (view3, offset, value) => view3.setUint8(offset, clamp(Math.round(value * 128) + 128, 0, 255));
-    case "s16":
-    case "s16-planar":
-      return (view3, offset, value) => view3.setInt16(offset, clamp(Math.round(value * 32768), -32768, 32767), true);
-    case "s32":
-    case "s32-planar":
-      return (view3, offset, value) => view3.setInt32(offset, clamp(Math.round(value * 2147483648), -2147483648, 2147483647), true);
-    case "f32":
-    case "f32-planar":
-      return (view3, offset, value) => view3.setFloat32(offset, value, true);
-  }
-};
-var isAudioData = (x) => {
-  return typeof AudioData !== "undefined" && x instanceof AudioData;
-};
-var toInterleavedAudioFormat = (format) => {
-  switch (format) {
-    case "u8-planar":
-      return "u8";
-    case "s16-planar":
-      return "s16";
-    case "s32-planar":
-      return "s32";
-    case "f32-planar":
-      return "f32";
-    default:
-      return format;
-  }
-};
-var doAudioDataCopyToWebKitWorkaround = (audioData, destView, srcFormat, destFormat, numChannels, planeIndex, frameOffset, copyFrameCount) => {
-  const readFn = getReadFunction(srcFormat);
-  const writeFn = getWriteFunction(destFormat);
-  const srcBytesPerSample = getBytesPerSample(srcFormat);
-  const destBytesPerSample = getBytesPerSample(destFormat);
-  const srcIsPlanar = formatIsPlanar(srcFormat);
-  const destIsPlanar = formatIsPlanar(destFormat);
-  if (destIsPlanar) {
-    if (srcIsPlanar) {
-      const data = new ArrayBuffer(copyFrameCount * srcBytesPerSample);
-      const dataView = toDataView(data);
-      audioData.copyTo(data, {
-        planeIndex,
-        frameOffset,
-        frameCount: copyFrameCount,
-        format: srcFormat
-      });
-      for (let i = 0; i < copyFrameCount; i++) {
-        const srcOffset = i * srcBytesPerSample;
-        const destOffset = i * destBytesPerSample;
-        const sample = readFn(dataView, srcOffset);
-        writeFn(destView, destOffset, sample);
-      }
-    } else {
-      const data = new ArrayBuffer(copyFrameCount * numChannels * srcBytesPerSample);
-      const dataView = toDataView(data);
-      audioData.copyTo(data, {
-        planeIndex: 0,
-        frameOffset,
-        frameCount: copyFrameCount,
-        format: srcFormat
-      });
-      for (let i = 0; i < copyFrameCount; i++) {
-        const srcOffset = (i * numChannels + planeIndex) * srcBytesPerSample;
-        const destOffset = i * destBytesPerSample;
-        const sample = readFn(dataView, srcOffset);
-        writeFn(destView, destOffset, sample);
-      }
-    }
-  } else {
-    if (srcIsPlanar) {
-      const planeSize = copyFrameCount * srcBytesPerSample;
-      const data = new ArrayBuffer(planeSize);
-      const dataView = toDataView(data);
-      for (let ch = 0; ch < numChannels; ch++) {
-        audioData.copyTo(data, {
-          planeIndex: ch,
-          frameOffset,
-          frameCount: copyFrameCount,
-          format: srcFormat
-        });
-        for (let i = 0; i < copyFrameCount; i++) {
-          const srcOffset = i * srcBytesPerSample;
-          const destOffset = (i * numChannels + ch) * destBytesPerSample;
-          const sample = readFn(dataView, srcOffset);
-          writeFn(destView, destOffset, sample);
-        }
-      }
-    } else {
-      const data = new ArrayBuffer(copyFrameCount * numChannels * srcBytesPerSample);
-      const dataView = toDataView(data);
-      audioData.copyTo(data, {
-        planeIndex: 0,
-        frameOffset,
-        frameCount: copyFrameCount,
-        format: srcFormat
-      });
-      for (let i = 0; i < copyFrameCount; i++) {
-        for (let ch = 0; ch < numChannels; ch++) {
-          const idx = i * numChannels + ch;
-          const srcOffset = idx * srcBytesPerSample;
-          const destOffset = idx * destBytesPerSample;
-          const sample = readFn(dataView, srcOffset);
-          writeFn(destView, destOffset, sample);
-        }
-      }
-    }
-  }
-};
-var audioSampleToInterleavedFormat = (sample, format) => {
-  const size = sample.allocationSize({ format, planeIndex: 0 });
-  const buffer = new ArrayBuffer(size);
-  sample.copyTo(buffer, { format, planeIndex: 0 });
-  return new AudioSample({
-    data: buffer,
-    format,
-    numberOfChannels: sample.numberOfChannels,
-    sampleRate: sample.sampleRate,
-    timestamp: sample.timestamp,
-    duration: sample.duration
-  });
-};
-
-// node_modules/mediabunny/dist/modules/src/encode.js
-var canEncodeVideoMemo = /* @__PURE__ */ new Map();
-var canEncodeAudioMemo = /* @__PURE__ */ new Map();
-var validateVideoEncodingConfig = (config) => {
-  if (!config || typeof config !== "object") {
-    throw new TypeError("Encoding config must be an object.");
-  }
-  if (!VIDEO_CODECS.includes(config.codec)) {
-    throw new TypeError(`Invalid video codec '${config.codec}'. Must be one of: ${VIDEO_CODECS.join(", ")}.`);
-  }
-  const bitrate = config.bitrate;
-  if (config.quality === void 0 && bitrate === void 0) {
-    throw new TypeError("config.quality must be provided.");
-  }
-  if (config.quality !== void 0 && bitrate !== void 0) {
-    throw new TypeError("config.quality and config.bitrate cannot both be provided.");
-  }
-  if (config.quality !== void 0 && !(config.quality instanceof Quality)) {
-    throw new TypeError("config.quality, when provided, must be a Quality.");
-  }
-  if (bitrate !== void 0 && !(bitrate instanceof Quality) && (!Number.isInteger(bitrate) || bitrate <= 0)) {
-    throw new TypeError("config.bitrate, when provided, must be a positive integer or a quality.");
-  }
-  if (config.keyFrameInterval !== void 0 && (!Number.isFinite(config.keyFrameInterval) || config.keyFrameInterval < 0)) {
-    throw new TypeError("config.keyFrameInterval, when provided, must be a non-negative number.");
-  }
-  if (config.sizeChangeBehavior !== void 0 && !["deny", "passThrough", "fill", "contain", "cover"].includes(config.sizeChangeBehavior)) {
-    throw new TypeError("config.sizeChangeBehavior, when provided, must be 'deny', 'passThrough', 'fill', 'contain' or 'cover'.");
-  }
-  if (config.transform !== void 0) {
-    if (typeof config.transform !== "object" || !config.transform) {
-      throw new TypeError("config.transform, when provided, must be an object.");
-    }
-    if (config.transform.width !== void 0 && (!Number.isInteger(config.transform.width) || config.transform.width <= 0)) {
-      throw new TypeError("config.transform.width, when provided, must be a positive integer.");
-    }
-    if (config.transform.height !== void 0 && (!Number.isInteger(config.transform.height) || config.transform.height <= 0)) {
-      throw new TypeError("config.transform.height, when provided, must be a positive integer.");
-    }
-    if (config.transform.fit !== void 0 && !["fill", "contain", "cover"].includes(config.transform.fit)) {
-      throw new TypeError('config.transform.fit, when provided, must be one of "fill", "contain", or "cover".');
-    }
-    if (config.transform.width !== void 0 && config.transform.height !== void 0 && config.transform.fit === void 0 && !["fill", "contain", "cover"].includes(config.sizeChangeBehavior)) {
-      throw new TypeError("When both config.transform.width and config.transform.height are provided, config.transform.fit must also be provided.");
-    }
-    if (config.transform.fit !== void 0 && ["fill", "contain", "cover"].includes(config.sizeChangeBehavior) && config.transform.fit !== config.sizeChangeBehavior) {
-      throw new TypeError("config.transform.fit, when provided, cannot differ from config.sizeChangeBehavior when config.sizeChangeBehavior is 'fill', 'contain' or 'cover', as sizeChangeBehavior already determines the fitting algorithm.");
-    }
-    if (config.transform.rotate !== void 0 && ![0, 90, 180, 270].includes(config.transform.rotate)) {
-      throw new TypeError("config.transform.rotate, when provided, must be 0, 90, 180 or 270.");
-    }
-    if (config.transform.flip !== void 0 && typeof config.transform.flip !== "boolean") {
-      throw new TypeError("config.transform.flip, when provided, must be a boolean.");
-    }
-    if (config.transform.crop !== void 0) {
-      validateCropRectangle(config.transform.crop, "config.transform.");
-    }
-    if (config.transform.process !== void 0 && typeof config.transform.process !== "function") {
-      throw new TypeError("config.transform.process, when provided, must be a function.");
-    }
-    if (config.transform.frameRate !== void 0 && (!Number.isFinite(config.transform.frameRate) || config.transform.frameRate <= 0)) {
-      throw new TypeError("config.transform.frameRate, when provided, must be a finite positive number.");
-    }
-    if (config.transform.force !== void 0 && typeof config.transform.force !== "boolean") {
-      throw new TypeError("config.transform.force, when provided, must be a boolean.");
-    }
-  }
-  if (config.onEncodedPacket !== void 0 && typeof config.onEncodedPacket !== "function") {
-    throw new TypeError("config.onEncodedPacket, when provided, must be a function.");
-  }
-  if (config.onEncoderConfig !== void 0 && typeof config.onEncoderConfig !== "function") {
-    throw new TypeError("config.onEncoderConfig, when provided, must be a function.");
-  }
-  if (config.onEncodedSample !== void 0 && typeof config.onEncodedSample !== "function") {
-    throw new TypeError("config.onEncodedSample, when provided, must be a function.");
-  }
-  validateVideoEncodingAdditionalOptions(config.codec, config);
-};
-var validateVideoEncodingAdditionalOptions = (codec, options) => {
-  if (!options || typeof options !== "object") {
-    throw new TypeError("Encoding options must be an object.");
-  }
-  if (options.alpha !== void 0 && !["discard", "keep"].includes(options.alpha)) {
-    throw new TypeError("options.alpha, when provided, must be 'discard' or 'keep'.");
-  }
-  const bitrateMode = options.bitrateMode;
-  if (bitrateMode !== void 0 && !["constant", "variable"].includes(bitrateMode)) {
-    throw new TypeError("bitrateMode, when provided, must be 'constant' or 'variable'.");
-  }
-  if (options.latencyMode !== void 0 && !["quality", "realtime"].includes(options.latencyMode)) {
-    throw new TypeError("latencyMode, when provided, must be 'quality' or 'realtime'.");
-  }
-  if (options.fullCodecString !== void 0 && typeof options.fullCodecString !== "string") {
-    throw new TypeError("fullCodecString, when provided, must be a string.");
-  }
-  if (options.fullCodecString !== void 0 && inferCodecFromCodecString(options.fullCodecString) !== codec) {
-    throw new TypeError(`fullCodecString, when provided, must be a string that matches the specified codec (${codec}).`);
-  }
-  if (options.hardwareAcceleration !== void 0 && !["no-preference", "prefer-hardware", "prefer-software"].includes(options.hardwareAcceleration)) {
-    throw new TypeError("hardwareAcceleration, when provided, must be 'no-preference', 'prefer-hardware' or 'prefer-software'.");
-  }
-  if (options.scalabilityMode !== void 0 && typeof options.scalabilityMode !== "string") {
-    throw new TypeError("scalabilityMode, when provided, must be a string.");
-  }
-  if (options.contentHint !== void 0 && typeof options.contentHint !== "string") {
-    throw new TypeError("contentHint, when provided, must be a string.");
-  }
-};
-var buildVideoEncoderConfigs = (options) => {
-  const fallbackBitrateMode = options.bitrateMode;
-  const rateControl = options.quality._toVideoRateControl(options.codec, options.width, options.height, fallbackBitrateMode);
-  const buildConfig = (bitrate, bitrateMode, bitrateEstimate) => ({
-    codec: options.fullCodecString ?? buildVideoCodecString(options.codec, options.width, options.height, bitrateEstimate, options.alpha === "keep"),
-    width: options.width,
-    height: options.height,
-    displayWidth: options.squarePixelWidth,
-    displayHeight: options.squarePixelHeight,
-    bitrate,
-    bitrateMode,
-    alpha: options.alpha ?? "discard",
-    framerate: options.framerate,
-    latencyMode: options.latencyMode,
-    hardwareAcceleration: options.hardwareAcceleration,
-    scalabilityMode: options.scalabilityMode,
-    contentHint: options.contentHint,
-    ...getVideoEncoderConfigExtension(options.codec)
-  });
-  const candidates = [];
-  if (rateControl.quantizer !== null) {
-    candidates.push({
-      config: buildConfig(void 0, "quantizer", rateControl.bitrate),
-      quantizer: rateControl.quantizer
-    });
-  }
-  if (rateControl.bitrateMode !== "quantizer") {
-    candidates.push({
-      config: buildConfig(rateControl.bitrate, rateControl.bitrateMode, rateControl.bitrate),
-      quantizer: null
-    });
-  }
-  assert(candidates.length > 0);
-  return candidates;
-};
-var validateAudioEncodingConfig = (config) => {
-  if (!config || typeof config !== "object") {
-    throw new TypeError("Encoding config must be an object.");
-  }
-  if (!AUDIO_CODECS.includes(config.codec)) {
-    throw new TypeError(`Invalid audio codec '${config.codec}'. Must be one of: ${AUDIO_CODECS.join(", ")}.`);
-  }
-  const bitrate = config.bitrate;
-  if (config.quality === void 0 && bitrate === void 0 && !(PCM_AUDIO_CODECS.includes(config.codec) || config.codec === "flac")) {
-    throw new TypeError("config.quality must be provided for compressed audio codecs.");
-  }
-  if (config.quality !== void 0 && bitrate !== void 0) {
-    throw new TypeError("config.quality and config.bitrate cannot both be provided.");
-  }
-  if (config.quality !== void 0 && !(config.quality instanceof Quality)) {
-    throw new TypeError("config.quality, when provided, must be a Quality.");
-  }
-  if (bitrate !== void 0 && !(bitrate instanceof Quality) && (!Number.isInteger(bitrate) || bitrate <= 0)) {
-    throw new TypeError("config.bitrate, when provided, must be a positive integer or a quality.");
-  }
-  if (config.transform !== void 0) {
-    if (typeof config.transform !== "object" || !config.transform) {
-      throw new TypeError("config.transform, when provided, must be an object.");
-    }
-    if (config.transform.numberOfChannels !== void 0 && (!Number.isInteger(config.transform.numberOfChannels) || config.transform.numberOfChannels <= 0)) {
-      throw new TypeError("config.transform.numberOfChannels, when provided, must be a positive integer.");
-    }
-    if (config.transform.sampleRate !== void 0 && (!Number.isInteger(config.transform.sampleRate) || config.transform.sampleRate <= 0)) {
-      throw new TypeError("config.transform.sampleRate, when provided, must be a positive integer.");
-    }
-    if (config.transform.sampleFormat !== void 0 && !["u8", "s16", "s32", "f32"].includes(config.transform.sampleFormat)) {
-      throw new TypeError("config.transform.sampleFormat, when provided, must be one of: u8, s16, s32, f32.");
-    }
-    if (config.transform.process !== void 0 && typeof config.transform.process !== "function") {
-      throw new TypeError("config.transform.process, when provided, must be a function.");
-    }
-  }
-  if (config.onEncodedPacket !== void 0 && typeof config.onEncodedPacket !== "function") {
-    throw new TypeError("config.onEncodedPacket, when provided, must be a function.");
-  }
-  if (config.onEncoderConfig !== void 0 && typeof config.onEncoderConfig !== "function") {
-    throw new TypeError("config.onEncoderConfig, when provided, must be a function.");
-  }
-  if (config.onEncodedSample !== void 0 && typeof config.onEncodedSample !== "function") {
-    throw new TypeError("config.onEncodedSample, when provided, must be a function.");
-  }
-  validateAudioEncodingAdditionalOptions(config.codec, config);
-};
-var validateAudioEncodingAdditionalOptions = (codec, options) => {
-  if (!options || typeof options !== "object") {
-    throw new TypeError("Encoding options must be an object.");
-  }
-  const bitrateMode = options.bitrateMode;
-  if (bitrateMode !== void 0 && !["constant", "variable"].includes(bitrateMode)) {
-    throw new TypeError("bitrateMode, when provided, must be 'constant' or 'variable'.");
-  }
-  if (options.fullCodecString !== void 0 && typeof options.fullCodecString !== "string") {
-    throw new TypeError("fullCodecString, when provided, must be a string.");
-  }
-  if (options.fullCodecString !== void 0 && inferCodecFromCodecString(options.fullCodecString) !== codec) {
-    throw new TypeError(`fullCodecString, when provided, must be a string that matches the specified codec (${codec}).`);
-  }
-};
-var buildAudioEncoderConfig = (options) => {
-  const fallbackBitrateMode = options.bitrateMode;
-  return {
-    codec: options.fullCodecString ?? buildAudioCodecString(options.codec, options.numberOfChannels, options.sampleRate),
-    numberOfChannels: options.numberOfChannels,
-    sampleRate: options.sampleRate,
-    bitrate: options.quality?._toAudioBitrate(options.codec),
-    bitrateMode: options.quality?._bitrateMode ?? fallbackBitrateMode,
-    ...getAudioEncoderConfigExtension(options.codec)
-  };
-};
-var Quality = class {
-  constructor(options) {
-    if (typeof options === "number" || typeof options === "string") {
-      options = { quality: options };
-    }
-    if (!options || typeof options !== "object") {
-      throw new TypeError("options must be an object.");
-    }
-    if (options.bitrateMode !== void 0 && !["constant", "variable"].includes(options.bitrateMode)) {
-      throw new TypeError("options.bitrateMode, when provided, must be 'constant' or 'variable'.");
-    }
-    if ("quality" in options) {
-      if (typeof options.quality === "string" ? !(options.quality in QUALITY_LEVELS) : typeof options.quality !== "number" || Number.isNaN(options.quality)) {
-        throw new TypeError("options.quality must be a number, or one of 'very-low', 'low', 'medium', 'high' or 'very-high'.");
-      }
-      if (options.preferBitrate !== void 0 && typeof options.preferBitrate !== "boolean") {
-        throw new TypeError("options.preferBitrate, when provided, must be a boolean.");
-      }
-      if ("bitrate" in options || "quantizer" in options) {
-        throw new TypeError("options.quality cannot be combined with options.bitrate or options.quantizer.");
-      }
-      this._quality = typeof options.quality === "string" ? QUALITY_LEVELS[options.quality] : options.quality;
-      this._preferBitrate = options.preferBitrate ?? false;
-      this._bitrate = void 0;
-      this._quantizer = void 0;
-    } else {
-      if (options.bitrate !== void 0 && (!Number.isInteger(options.bitrate) || options.bitrate <= 0)) {
-        throw new TypeError("options.bitrate, when provided, must be a positive integer.");
-      }
-      if (options.quantizer !== void 0 && (!Number.isInteger(options.quantizer) || options.quantizer < 0)) {
-        throw new TypeError("options.quantizer, when provided, must be a non-negative integer.");
-      }
-      if (options.bitrate === void 0 && options.quantizer === void 0) {
-        throw new TypeError("At least one of options.bitrate or options.quantizer must be set.");
-      }
-      if ("preferBitrate" in options) {
-        throw new TypeError("options.preferBitrate can only be combined with options.quality.");
-      }
-      this._quality = void 0;
-      this._preferBitrate = false;
-      this._bitrate = options.bitrate;
-      this._quantizer = options.quantizer;
-    }
-    this._bitrateMode = options.bitrateMode;
-  }
-  /**
-   * Determines the rate control methods usable for the given codec.
-   * @internal
-   */
-  _toVideoRateControl(codec, width, height, fallbackBitrateMode) {
-    const quantizerSupport = VIDEO_CODEC_QUANTIZER_SUPPORT[codec];
-    let quantizer = null;
-    let bitrateMode = this._bitrateMode ?? fallbackBitrateMode ?? "variable";
-    if (this._quantizer !== void 0) {
-      if (!quantizerSupport) {
-        if (this._bitrate === void 0) {
-          throw new Error(`Codec '${codec}' does not support quantizer-based encoding. Provide a bitrate in the Quality to define a fallback.`);
-        }
-      } else if (this._quantizer < quantizerSupport.min || this._quantizer > quantizerSupport.max) {
-        if (this._bitrate === void 0) {
-          throw new Error(`Quantizer ${this._quantizer} is out of range for codec '${codec}'; must be between ${quantizerSupport.min} and ${quantizerSupport.max}.`);
-        }
-      } else {
-        quantizer = this._quantizer;
-        if (this._bitrate === void 0) {
-          bitrateMode = "quantizer";
-        }
-      }
-    } else if (this._bitrate === void 0 && quantizerSupport && !this._preferBitrate) {
-      assert(this._quality !== void 0);
-      quantizer = clamp(Math.round(lerp(quantizerSupport.worst, quantizerSupport.best, this._quality)), quantizerSupport.min, quantizerSupport.max);
-    }
-    let bitrate;
-    if (this._bitrate !== void 0) {
-      bitrate = this._bitrate;
-    } else {
-      let quality = this._quality;
-      if (quality === void 0) {
-        assert(quantizer !== null && quantizerSupport);
-        quality = clamp((quantizer - quantizerSupport.worst) / (quantizerSupport.best - quantizerSupport.worst), 0, 1);
-      }
-      bitrate = computeVideoBitrate(codec, width, height, qualityToBitrateFactor(quality));
-    }
-    return { quantizer, bitrate, bitrateMode };
-  }
-  /** @internal */
-  _toVideoBitrate(codec, width, height) {
-    if (this._bitrate !== void 0) {
-      return this._bitrate;
-    }
-    assert(this._quality !== void 0);
-    return computeVideoBitrate(codec, width, height, qualityToBitrateFactor(this._quality));
-  }
-  /** @internal */
-  _toAudioBitrate(codec) {
-    if (PCM_AUDIO_CODECS.includes(codec) || codec === "flac") {
-      return void 0;
-    }
-    if (this._bitrate !== void 0) {
-      return this._bitrate;
-    }
-    if (this._quality === void 0) {
-      throw new Error("This Quality defines neither a quality level nor a bitrate and therefore cannot be used for audio encoding.");
-    }
-    const factor = qualityToBitrateFactor(this._quality);
-    const baseRates = {
-      aac: 128e3,
-      // 128kbps base for AAC
-      opus: 64e3,
-      // 64kbps base for Opus
-      mp3: 16e4,
-      // 160kbps base for MP3
-      vorbis: 64e3,
-      // 64kbps base for Vorbis
-      ac3: 384e3,
-      // 384kbps base for AC-3
-      eac3: 192e3,
-      // 192kbps base for E-AC-3
-      dts: 768e3
-      // 768kbps base for DTS
-    };
-    const baseBitrate = baseRates[codec];
-    if (!baseBitrate) {
-      throw new Error(`Unhandled codec: ${codec}`);
-    }
-    let finalBitrate = baseBitrate * factor;
-    if (codec === "aac") {
-      const validRates = [96e3, 128e3, 16e4, 192e3];
-      finalBitrate = validRates.reduce((prev, curr) => Math.abs(curr - finalBitrate) < Math.abs(prev - finalBitrate) ? curr : prev);
-    } else if (codec === "opus" || codec === "vorbis") {
-      finalBitrate = Math.max(6e3, finalBitrate);
-    } else if (codec === "mp3") {
-      const validRates = [
-        8e3,
-        16e3,
-        24e3,
-        32e3,
-        4e4,
-        48e3,
-        64e3,
-        8e4,
-        96e3,
-        112e3,
-        128e3,
-        16e4,
-        192e3,
-        224e3,
-        256e3,
-        32e4
-      ];
-      finalBitrate = validRates.reduce((prev, curr) => Math.abs(curr - finalBitrate) < Math.abs(prev - finalBitrate) ? curr : prev);
-    }
-    return Math.round(finalBitrate / 1e3) * 1e3;
-  }
-};
-var QUALITY_LEVELS = {
-  "very-low": 0,
-  "low": 0.25,
-  "medium": 0.5,
-  "high": 0.75,
-  "very-high": 1
-};
-var VIDEO_CODEC_QUANTIZER_SUPPORT = {
-  avc: { min: 0, max: 51, worst: 41, best: 16 },
-  hevc: { min: 0, max: 51, worst: 41, best: 16 },
-  // Chromium used the 0-63 scale before v145, see https://github.com/Vanilagy/mediabunny/issues/566
-  vp9: (getChromiumVersion() ?? Infinity) < 145 ? { min: 0, max: 63, worst: 52, best: 20 } : { min: 0, max: 255, worst: 208, best: 80 },
-  av1: { min: 0, max: 255, worst: 208, best: 80 }
-};
-var qualityToBitrateFactor = (quality) => 0.3 * Math.exp(2.5538 * quality);
-var computeVideoBitrate = (codec, width, height, factor) => {
-  const pixels = width * height;
-  const referencePixels = 1920 * 1080;
-  const referenceBitrate = 3e6;
-  const scaleFactor = Math.pow(pixels / referencePixels, 0.95);
-  const baseBitrate = referenceBitrate * scaleFactor;
-  const codecEfficiencyFactors = {
-    avc: 1,
-    // H.264/AVC (baseline)
-    hevc: 0.6,
-    // H.265/HEVC (~40% more efficient than AVC)
-    vp9: 0.6,
-    // Similar to HEVC
-    av1: 0.4,
-    // ~60% more efficient than AVC
-    vp8: 1.2,
-    // Slightly less efficient than AVC
-    prores: 22e7 / referenceBitrate
-    // Apple ProRes white paper claims 220 Mbps for 1080p 422 HQ @30Hz
-  };
-  const codecAdjustedBitrate = baseBitrate * codecEfficiencyFactors[codec];
-  const finalBitrate = codecAdjustedBitrate * factor;
-  return Math.ceil(finalBitrate / 1e3) * 1e3;
-};
-var buildQuantizerEncodeOptions = (codec, quantizer) => {
-  if (codec === "avc") {
-    return { avc: { quantizer } };
-  } else if (codec === "hevc") {
-    return { hevc: { quantizer } };
-  } else if (codec === "vp9") {
-    return { vp9: { quantizer } };
-  } else if (codec === "av1") {
-    return { av1: { quantizer } };
-  }
-  assert(false);
-};
-var canEncodeVideo = async (codec, options = {}) => {
-  const {
-    width = 1280,
-    height = 720,
-    quality,
-    // eslint-disable-next-line @typescript-eslint/no-deprecated
-    bitrate,
-    frameRate,
-    ...restOptions
-  } = options;
-  if (!VIDEO_CODECS.includes(codec)) {
-    return false;
-  }
-  if (!Number.isInteger(width) || width <= 0) {
-    throw new TypeError("width must be a positive integer.");
-  }
-  if (!Number.isInteger(height) || height <= 0) {
-    throw new TypeError("height must be a positive integer.");
-  }
-  if (quality !== void 0 && !(quality instanceof Quality)) {
-    throw new TypeError("quality, when provided, must be a Quality.");
-  }
-  if (quality !== void 0 && bitrate !== void 0) {
-    throw new TypeError("quality and bitrate cannot both be provided.");
-  }
-  if (bitrate !== void 0 && !(bitrate instanceof Quality) && (!Number.isInteger(bitrate) || bitrate <= 0)) {
-    throw new TypeError("bitrate must be a positive integer or a quality.");
-  }
-  if (frameRate !== void 0 && (!Number.isFinite(frameRate) || frameRate <= 0)) {
-    throw new TypeError("frameRate, when provided, must be a finite positive number.");
-  }
-  validateVideoEncodingAdditionalOptions(codec, restOptions);
-  const resolvedQuality = resolveQuality(quality, bitrate) ?? new Quality("medium");
-  let candidates;
-  try {
-    candidates = buildVideoEncoderConfigs({
-      codec,
-      width,
-      height,
-      quality: resolvedQuality,
-      framerate: frameRate,
-      ...restOptions,
-      alpha: "discard"
-      // Since we handle alpha ourselves
-    });
-  } catch {
-    return false;
-  }
-  const key = JSON.stringify(candidates);
-  const memoized = canEncodeVideoMemo.get(key);
-  if (memoized) {
-    return memoized;
-  }
-  const promise = (async () => {
-    for (const { config } of candidates) {
-      if (customVideoEncoders.some((x) => x.supports(codec, config))) {
-        return true;
-      }
-    }
-    if (typeof VideoEncoder === "undefined") {
-      return false;
-    }
-    const hasOddDimension = width % 2 === 1 || height % 2 === 1;
-    if (hasOddDimension && (codec === "avc" || codec === "hevc")) {
-      return false;
-    }
-    for (const { config, quantizer } of candidates) {
-      try {
-        const support = await VideoEncoder.isConfigSupported(config);
-        if (!support.supported) {
-          continue;
-        }
-      } catch {
-        continue;
-      }
-      if (!isFirefox()) {
-        return true;
-      }
-      const success = await new Promise(async (resolve) => {
-        try {
-          const encoder = new VideoEncoder({
-            output: () => {
-            },
-            error: () => resolve(false)
-          });
-          encoder.configure(config);
-          const frameData = new Uint8Array(width * height * 4);
-          const frame = new VideoFrame(frameData, {
-            format: "RGBA",
-            codedWidth: width,
-            codedHeight: height,
-            timestamp: 0
-          });
-          encoder.encode(frame, quantizer !== null ? buildQuantizerEncodeOptions(codec, quantizer) : void 0);
-          frame.close();
-          await encoder.flush();
-          resolve(true);
-        } catch {
-          resolve(false);
-        }
-      });
-      if (success) {
-        return true;
-      }
-    }
-    return false;
-  })();
-  canEncodeVideoMemo.set(key, promise);
-  return promise;
-};
-var canEncodeAudio = async (codec, options = {}) => {
-  const {
-    numberOfChannels = 2,
-    sampleRate = 48e3,
-    quality,
-    // eslint-disable-next-line @typescript-eslint/no-deprecated
-    bitrate,
-    ...restOptions
-  } = options;
-  if (!AUDIO_CODECS.includes(codec)) {
-    return false;
-  }
-  if (!Number.isInteger(numberOfChannels) || numberOfChannels <= 0) {
-    throw new TypeError("numberOfChannels must be a positive integer.");
-  }
-  if (!Number.isInteger(sampleRate) || sampleRate <= 0) {
-    throw new TypeError("sampleRate must be a positive integer.");
-  }
-  if (quality !== void 0 && !(quality instanceof Quality)) {
-    throw new TypeError("quality, when provided, must be a Quality.");
-  }
-  if (quality !== void 0 && bitrate !== void 0) {
-    throw new TypeError("quality and bitrate cannot both be provided.");
-  }
-  if (bitrate !== void 0 && !(bitrate instanceof Quality) && (!Number.isInteger(bitrate) || bitrate <= 0)) {
-    throw new TypeError("bitrate must be a positive integer.");
-  }
-  validateAudioEncodingAdditionalOptions(codec, restOptions);
-  const resolvedQuality = resolveQuality(quality, bitrate) ?? new Quality("medium");
-  const encoderConfig = buildAudioEncoderConfig({
-    codec,
-    numberOfChannels,
-    sampleRate,
-    quality: resolvedQuality,
-    ...restOptions
-  });
-  const key = JSON.stringify(encoderConfig);
-  const memoized = canEncodeAudioMemo.get(key);
-  if (memoized) {
-    return memoized;
-  }
-  const promise = (async () => {
-    if (customAudioEncoders.some((x) => x.supports(codec, encoderConfig))) {
-      return true;
-    }
-    if (PCM_AUDIO_CODECS.includes(codec)) {
-      return true;
-    }
-    if (typeof AudioEncoder === "undefined") {
-      return false;
-    }
-    try {
-      const support = await AudioEncoder.isConfigSupported(encoderConfig);
-      return support.supported === true;
-    } catch {
-      return false;
-    }
-  })();
-  canEncodeAudioMemo.set(key, promise);
-  return promise;
-};
-var resolveQuality = (quality, bitrate) => {
-  if (quality !== void 0) {
-    return quality;
-  }
-  if (bitrate === void 0) {
+var readElementSize = (slice) => {
+  if (slice.remainingLength < 1) {
+    return null;
+  }
+  const firstByte = readU8(slice);
+  if (firstByte === 255) {
     return void 0;
   }
-  return bitrate instanceof Quality ? bitrate : new Quality({ bitrate });
+  slice.skip(-1);
+  const size = readVarInt(slice);
+  if (size === null) {
+    return null;
+  }
+  if (size === 72057594037927940) {
+    return void 0;
+  }
+  return size;
 };
-var getEncodableAudioCodecs = async (checkedCodecs = AUDIO_CODECS, options) => {
-  const bools = await Promise.all(checkedCodecs.map((codec) => canEncodeAudio(codec, options)));
-  return checkedCodecs.filter((_, i) => bools[i]);
+var readElementHeader = (slice) => {
+  assert(slice.remainingLength >= MIN_HEADER_SIZE);
+  const id = readElementId(slice);
+  if (id === null) {
+    return null;
+  }
+  const size = readElementSize(slice);
+  if (size === null) {
+    return null;
+  }
+  return { id, size };
 };
-var getFirstEncodableVideoCodec = async (checkedCodecs, options) => {
-  for (const codec of checkedCodecs) {
-    if (await canEncodeVideo(codec, options)) {
-      return codec;
+var readAsciiString = (slice, length) => {
+  const bytes2 = readBytes(slice, length);
+  let str = "";
+  for (let i = 0; i < length && bytes2[i] !== 0; i++) {
+    str += String.fromCharCode(bytes2[i]);
+  }
+  return str;
+};
+var readUnicodeString = (slice, length) => {
+  const bytes2 = readBytes(slice, length);
+  let strLength = 0;
+  while (strLength < length && bytes2[strLength] !== 0) {
+    strLength += 1;
+  }
+  return textDecoder.decode(bytes2.subarray(0, strLength));
+};
+var readFloat = (slice, width) => {
+  if (width === 0) {
+    return 0;
+  }
+  if (width !== 4 && width !== 8) {
+    throw new Error("Bad float size " + width);
+  }
+  return width === 4 ? readF32Be(slice) : readF64Be(slice);
+};
+var searchForNextElementId = async (reader, startPos, ids, until) => {
+  const idsSet = new Set(ids);
+  let currentPos = startPos;
+  while (until === null || currentPos < until) {
+    let slice = reader.requestSliceRange(currentPos, MIN_HEADER_SIZE, MAX_HEADER_SIZE);
+    if (isThenable(slice))
+      slice = await slice;
+    if (!slice)
+      break;
+    const elementHeader = readElementHeader(slice);
+    if (!elementHeader) {
+      break;
+    }
+    if (idsSet.has(elementHeader.id)) {
+      return { pos: currentPos, found: true };
+    }
+    assertDefinedSize(elementHeader.size);
+    currentPos = slice.filePos + elementHeader.size;
+  }
+  return { pos: until !== null && until > currentPos ? until : currentPos, found: false };
+};
+var resync = async (reader, startPos, ids, until) => {
+  const CHUNK_SIZE = 2 ** 16;
+  const idsSet = new Set(ids);
+  let currentPos = startPos;
+  while (currentPos < until) {
+    let slice = reader.requestSliceRange(currentPos, 0, Math.min(CHUNK_SIZE, until - currentPos));
+    if (isThenable(slice))
+      slice = await slice;
+    if (!slice || slice.length === 0)
+      break;
+    const positionsToCheck = Math.max(slice.length - MAX_VAR_INT_SIZE, 1);
+    for (let i = 0; i < positionsToCheck; i++) {
+      slice.filePos = currentPos;
+      const elementId = readElementId(slice);
+      if (elementId !== null && idsSet.has(elementId)) {
+        return currentPos;
+      }
+      currentPos++;
     }
   }
   return null;
 };
+var CODEC_STRING_MAP = {
+  "avc": "V_MPEG4/ISO/AVC",
+  "hevc": "V_MPEGH/ISO/HEVC",
+  "vp8": "V_VP8",
+  "vp9": "V_VP9",
+  "av1": "V_AV1",
+  "prores": "V_PRORES",
+  "aac": "A_AAC",
+  "mp3": "A_MPEG/L3",
+  "opus": "A_OPUS",
+  "vorbis": "A_VORBIS",
+  "flac": "A_FLAC",
+  "ac3": "A_AC3",
+  "eac3": "A_EAC3",
+  "dts": "A_DTS",
+  "pcm-u8": "A_PCM/INT/LIT",
+  "pcm-s16": "A_PCM/INT/LIT",
+  "pcm-s16be": "A_PCM/INT/BIG",
+  "pcm-s24": "A_PCM/INT/LIT",
+  "pcm-s24be": "A_PCM/INT/BIG",
+  "pcm-s32": "A_PCM/INT/LIT",
+  "pcm-s32be": "A_PCM/INT/BIG",
+  "pcm-f32": "A_PCM/FLOAT/IEEE",
+  "pcm-f64": "A_PCM/FLOAT/IEEE",
+  "webvtt": "S_TEXT/WEBVTT"
+};
+function assertDefinedSize(size) {
+  if (size === void 0) {
+    throw new Error("Undefined element size is used in a place where it is not supported.");
+  }
+}
 
-// node_modules/mediabunny/dist/modules/src/custom-coder.js
-var customVideoDecoders = [];
-var customAudioDecoders = [];
-var customVideoEncoders = [];
-var customAudioEncoders = [];
-
-// node_modules/mediabunny/dist/modules/src/pcm.js
-var toUlaw = (s16) => {
-  const MULAW_MAX = 8191;
-  const MULAW_BIAS = 33;
-  let number = s16 >> 2;
-  let mask = 4096;
-  let sign = 0;
-  let position = 12;
-  let lsb = 0;
-  if (number < 0) {
-    number = -number;
-    sign = 128;
+// node_modules/mediabunny/dist/modules/src/matroska/matroska-misc.js
+var buildMatroskaMimeType = (info) => {
+  const base = info.hasVideo ? "video/" : info.hasAudio ? "audio/" : "application/";
+  let string = base + (info.isWebM ? "webm" : "x-matroska");
+  if (info.codecStrings.length > 0) {
+    const uniqueCodecMimeTypes = [...new Set(info.codecStrings.filter(Boolean))];
+    string += `; codecs="${uniqueCodecMimeTypes.join(", ")}"`;
   }
-  number += MULAW_BIAS;
-  if (number > MULAW_MAX) {
-    number = MULAW_MAX;
-  }
-  while ((number & mask) !== mask && position >= 5) {
-    mask >>= 1;
-    position--;
-  }
-  lsb = number >> position - 4 & 15;
-  return ~(sign | position - 5 << 4 | lsb) & 255;
-};
-var fromUlaw = (u82) => {
-  const MULAW_BIAS = 33;
-  let sign = 0;
-  let position = 0;
-  let number = ~u82;
-  if (number & 128) {
-    number &= ~(1 << 7);
-    sign = -1;
-  }
-  position = ((number & 240) >> 4) + 5;
-  const decoded = (1 << position | (number & 15) << position - 4 | 1 << position - 5) - MULAW_BIAS;
-  return (sign === 0 ? decoded : -decoded) << 2;
-};
-var toAlaw = (s16) => {
-  const ALAW_MAX = 4095;
-  let mask = 2048;
-  let sign = 0;
-  let position = 11;
-  let lsb = 0;
-  let number = s16 >> 3;
-  if (number < 0) {
-    number = -number - 1;
-  } else {
-    sign = 128;
-  }
-  if (number > ALAW_MAX) {
-    number = ALAW_MAX;
-  }
-  while ((number & mask) !== mask && position >= 5) {
-    mask >>= 1;
-    position--;
-  }
-  lsb = number >> (position === 4 ? 1 : position - 4) & 15;
-  return (sign | position - 4 << 4 | lsb) ^ 85;
-};
-var fromAlaw = (u82) => {
-  let sign = 0;
-  let position = 0;
-  let number = u82 ^ 85;
-  if (number & 128) {
-    number &= ~(1 << 7);
-    sign = -1;
-  }
-  position = ((number & 240) >> 4) + 4;
-  let decoded = 0;
-  if (position !== 4) {
-    decoded = 1 << position | (number & 15) << position - 4 | 1 << position - 5;
-  } else {
-    decoded = number << 1 | 1;
-  }
-  return (sign === 0 ? -decoded : decoded) << 3;
+  return string;
 };
 
-// node_modules/mediabunny/dist/modules/src/media-sink.js
-var validatePacketRetrievalOptions = (options) => {
-  if (!options || typeof options !== "object") {
-    throw new TypeError("options must be an object.");
+// node_modules/mediabunny/dist/modules/src/matroska/matroska-demuxer.js
+var BlockLacing;
+(function(BlockLacing2) {
+  BlockLacing2[BlockLacing2["None"] = 0] = "None";
+  BlockLacing2[BlockLacing2["Xiph"] = 1] = "Xiph";
+  BlockLacing2[BlockLacing2["FixedSize"] = 2] = "FixedSize";
+  BlockLacing2[BlockLacing2["Ebml"] = 3] = "Ebml";
+})(BlockLacing || (BlockLacing = {}));
+var ContentEncodingScope;
+(function(ContentEncodingScope2) {
+  ContentEncodingScope2[ContentEncodingScope2["Block"] = 1] = "Block";
+  ContentEncodingScope2[ContentEncodingScope2["Private"] = 2] = "Private";
+  ContentEncodingScope2[ContentEncodingScope2["Next"] = 4] = "Next";
+})(ContentEncodingScope || (ContentEncodingScope = {}));
+var ContentCompAlgo;
+(function(ContentCompAlgo2) {
+  ContentCompAlgo2[ContentCompAlgo2["Zlib"] = 0] = "Zlib";
+  ContentCompAlgo2[ContentCompAlgo2["Bzlib"] = 1] = "Bzlib";
+  ContentCompAlgo2[ContentCompAlgo2["lzo1x"] = 2] = "lzo1x";
+  ContentCompAlgo2[ContentCompAlgo2["HeaderStripping"] = 3] = "HeaderStripping";
+})(ContentCompAlgo || (ContentCompAlgo = {}));
+var METADATA_ELEMENTS = [
+  { id: EBMLId.SeekHead, flag: "seekHeadSeen" },
+  { id: EBMLId.Info, flag: "infoSeen" },
+  { id: EBMLId.Tracks, flag: "tracksSeen" },
+  { id: EBMLId.Cues, flag: "cuesSeen" }
+];
+var MAX_RESYNC_LENGTH = 10 * 2 ** 20;
+var MAX_ELEMENT_NESTING_DEPTH = 64;
+var MatroskaDemuxer = class extends Demuxer {
+  constructor(input) {
+    super(input);
+    this.readMetadataPromise = null;
+    this.segments = [];
+    this.currentSegment = null;
+    this.currentTrack = null;
+    this.currentCluster = null;
+    this.currentBlock = null;
+    this.currentBlockAdditional = null;
+    this.currentCueTime = null;
+    this.currentDecodingInstruction = null;
+    this.currentTagTargetIsMovie = true;
+    this.currentSimpleTagName = null;
+    this.currentAttachedFile = null;
+    this.isWebM = false;
+    this.claimedSeekTargets = /* @__PURE__ */ new Set();
+    this.elementNestingDepth = 0;
+    this.reader = input._reader;
   }
-  if (options.metadataOnly !== void 0 && typeof options.metadataOnly !== "boolean") {
-    throw new TypeError("options.metadataOnly, when defined, must be a boolean.");
+  async getTrackBackings() {
+    await this.readMetadata();
+    return this.segments.flatMap((segment) => segment.tracks.map((track) => track.trackBacking));
   }
-  if (options.verifyKeyPackets !== void 0 && typeof options.verifyKeyPackets !== "boolean") {
-    throw new TypeError("options.verifyKeyPackets, when defined, must be a boolean.");
-  }
-  if (options.verifyKeyPackets && options.metadataOnly) {
-    throw new TypeError("options.verifyKeyPackets and options.metadataOnly cannot be enabled together.");
-  }
-  if (options.skipLiveWait !== void 0 && typeof options.skipLiveWait !== "boolean") {
-    throw new TypeError("options.skipLiveWait, when defined, must be a boolean.");
-  }
-};
-var validateTimestamp = (timestamp) => {
-  if (!isNumber(timestamp)) {
-    throw new TypeError("timestamp must be a number.");
-  }
-};
-var maybeFixPacketType = (track, promise, options) => {
-  if (options.verifyKeyPackets) {
-    return promise.then(async (packet) => {
-      if (!packet || packet.type === "delta") {
-        return packet;
-      }
-      const determinedType = await track.determinePacketType(packet);
-      if (determinedType) {
-        packet.type = determinedType;
-      }
-      return packet;
+  async getMimeType() {
+    await this.readMetadata();
+    const backings = await this.getTrackBackings();
+    const codecStrings = await Promise.all(backings.map((x) => x.getDecoderConfig().then((c) => c?.codec ?? null)));
+    return buildMatroskaMimeType({
+      isWebM: this.isWebM,
+      hasVideo: this.segments.some((segment) => segment.tracks.some((x) => x.info?.type === "video")),
+      hasAudio: this.segments.some((segment) => segment.tracks.some((x) => x.info?.type === "audio")),
+      codecStrings: codecStrings.filter(Boolean)
     });
-  } else {
-    return promise;
   }
-};
-var EncodedPacketSink = class {
-  /** Creates a new {@link EncodedPacketSink} for the given {@link InputTrack}. */
-  constructor(track) {
-    if (!(track instanceof InputTrack)) {
-      throw new TypeError("track must be an InputTrack.");
-    }
-    this._track = track;
-  }
-  /**
-   * Retrieves the track's first packet (in decode order), or null if it has no packets. The first packet is very
-   * likely to be a key packet, but it doesn't have to be.
-   */
-  async getFirstPacket(options = {}) {
-    validatePacketRetrievalOptions(options);
-    if (this._track.input._disposed) {
-      throw new InputDisposedError();
-    }
-    return maybeFixPacketType(this._track, this._track._backing.getFirstPacket(options), options);
-  }
-  /** Retrieves the track's first key packet (in decode order), or null if it has no key packets. */
-  async getFirstKeyPacket(options = {}) {
-    validatePacketRetrievalOptions(options);
-    const firstPacket = await this.getFirstPacket(options);
-    if (!firstPacket) {
-      return null;
-    }
-    if (firstPacket.type === "key") {
-      return firstPacket;
-    }
-    return this.getNextKeyPacket(firstPacket, options);
-  }
-  /**
-   * Retrieves the packet corresponding to the given timestamp, in seconds. More specifically, returns the last packet
-   * (in presentation order) with a start timestamp less than or equal to the given timestamp. This method can be
-   * used to retrieve a track's last packet using `getPacket(Infinity)`. The method returns null if the timestamp
-   * is before the first packet in the track.
-   *
-   * @param timestamp - The timestamp used for retrieval, in seconds.
-   */
-  async getPacket(timestamp, options = {}) {
-    validateTimestamp(timestamp);
-    validatePacketRetrievalOptions(options);
-    if (this._track.input._disposed) {
-      throw new InputDisposedError();
-    }
-    return maybeFixPacketType(this._track, this._track._backing.getPacket(timestamp, options), options);
-  }
-  /**
-   * Retrieves the packet following the given packet (in decode order), or null if the given packet is the
-   * last packet.
-   */
-  async getNextPacket(packet, options = {}) {
-    if (!(packet instanceof EncodedPacket)) {
-      throw new TypeError("packet must be an EncodedPacket.");
-    }
-    validatePacketRetrievalOptions(options);
-    if (this._track.input._disposed) {
-      throw new InputDisposedError();
-    }
-    return maybeFixPacketType(this._track, this._track._backing.getNextPacket(packet, options), options);
-  }
-  /**
-   * Retrieves the key packet corresponding to the given timestamp, in seconds. More specifically, returns the last
-   * key packet (in presentation order) with a start timestamp less than or equal to the given timestamp. A key packet
-   * is a packet that doesn't require previous packets to be decoded. This method can be used to retrieve a track's
-   * last key packet using `getKeyPacket(Infinity)`. The method returns null if the timestamp is before the first
-   * key packet in the track.
-   *
-   * To ensure that the returned packet is guaranteed to be a real key frame, enable `options.verifyKeyPackets`.
-   *
-   * @param timestamp - The timestamp used for retrieval, in seconds.
-   */
-  async getKeyPacket(timestamp, options = {}) {
-    validateTimestamp(timestamp);
-    validatePacketRetrievalOptions(options);
-    if (this._track.input._disposed) {
-      throw new InputDisposedError();
-    }
-    if (!options.verifyKeyPackets) {
-      return this._track._backing.getKeyPacket(timestamp, options);
-    }
-    let packet = await this._track._backing.getKeyPacket(timestamp, options);
-    while (packet) {
-      assert(packet.type === "key");
-      const determinedType = await this._track.determinePacketType(packet);
-      if (determinedType !== "delta") {
-        return packet;
-      }
-      let step = 1 / await this._track.getTimeResolution();
-      let previousPacket;
-      while (true) {
-        previousPacket = await this._track._backing.getKeyPacket(packet.timestamp - step, options);
-        if (!previousPacket || previousPacket.timestamp < packet.timestamp) {
-          break;
-        }
-        step *= 2;
-      }
-      packet = previousPacket;
-    }
-    return null;
-  }
-  /**
-   * Retrieves the key packet following the given packet (in decode order), or null if the given packet is the last
-   * key packet.
-   *
-   * To ensure that the returned packet is guaranteed to be a real key frame, enable `options.verifyKeyPackets`.
-   */
-  async getNextKeyPacket(packet, options = {}) {
-    if (!(packet instanceof EncodedPacket)) {
-      throw new TypeError("packet must be an EncodedPacket.");
-    }
-    validatePacketRetrievalOptions(options);
-    if (this._track.input._disposed) {
-      throw new InputDisposedError();
-    }
-    if (!options.verifyKeyPackets) {
-      return this._track._backing.getNextKeyPacket(packet, options);
-    }
-    let nextPacket = await this._track._backing.getNextKeyPacket(packet, options);
-    while (nextPacket) {
-      assert(nextPacket.type === "key");
-      const determinedType = await this._track.determinePacketType(nextPacket);
-      if (determinedType !== "delta") {
-        return nextPacket;
-      }
-      nextPacket = await this._track._backing.getNextKeyPacket(nextPacket, options);
-    }
-    return null;
-  }
-  /**
-   * Creates an async iterator that yields the packets in this track in decode order. To enable fast iteration, this
-   * method will intelligently preload packets based on the speed of the consumer.
-   *
-   * @param startPacket - (optional) The packet from which iteration should begin. This packet will also be yielded.
-   * @param endPacket - (optional) The packet at which iteration should end. This packet will _not_ be yielded.
-   */
-  packets(startPacket, endPacket, options = {}) {
-    if (startPacket !== void 0 && !(startPacket instanceof EncodedPacket)) {
-      throw new TypeError("startPacket must be an EncodedPacket.");
-    }
-    if (startPacket !== void 0 && startPacket.isMetadataOnly && !options?.metadataOnly) {
-      throw new TypeError("startPacket can only be metadata-only if options.metadataOnly is enabled.");
-    }
-    if (endPacket !== void 0 && !(endPacket instanceof EncodedPacket)) {
-      throw new TypeError("endPacket must be an EncodedPacket.");
-    }
-    validatePacketRetrievalOptions(options);
-    if (this._track.input._disposed) {
-      throw new InputDisposedError();
-    }
-    const packetQueue = [];
-    let { promise: queueNotEmpty, resolve: onQueueNotEmpty } = promiseWithResolvers();
-    let { promise: queueDequeue, resolve: onQueueDequeue } = promiseWithResolvers();
-    let ended = false;
-    let terminated = false;
-    let outOfBandError = null;
-    let hasOutOfBandError = false;
-    const timestamps = [];
-    const maxQueueSize = () => Math.max(2, timestamps.length);
-    (async () => {
-      let packet = startPacket ?? await this.getFirstPacket(options);
-      while (packet && !terminated && !this._track.input._disposed) {
-        if (endPacket && packet.sequenceNumber >= endPacket?.sequenceNumber) {
-          break;
-        }
-        if (packetQueue.length > maxQueueSize()) {
-          ({ promise: queueDequeue, resolve: onQueueDequeue } = promiseWithResolvers());
-          await queueDequeue;
-          continue;
-        }
-        packetQueue.push(packet);
-        onQueueNotEmpty();
-        ({ promise: queueNotEmpty, resolve: onQueueNotEmpty } = promiseWithResolvers());
-        packet = await this.getNextPacket(packet, options);
-      }
-      ended = true;
-      onQueueNotEmpty();
-    })().catch((error) => {
-      if (!hasOutOfBandError) {
-        outOfBandError = error;
-        hasOutOfBandError = true;
-        onQueueNotEmpty();
-      }
-    });
-    const track = this._track;
-    return {
-      async next() {
-        while (true) {
-          if (track.input._disposed) {
-            throw new InputDisposedError();
-          } else if (terminated) {
-            return { value: void 0, done: true };
-          } else if (hasOutOfBandError) {
-            throw outOfBandError;
-          } else if (packetQueue.length > 0) {
-            const value = packetQueue.shift();
-            const now = performance.now();
-            timestamps.push(now);
-            while (timestamps.length > 0 && now - timestamps[0] >= 1e3) {
-              timestamps.shift();
-            }
-            onQueueDequeue();
-            return { value, done: false };
-          } else if (ended) {
-            return { value: void 0, done: true };
-          } else {
-            await queueNotEmpty;
-          }
-        }
-      },
-      async return() {
-        terminated = true;
-        onQueueDequeue();
-        onQueueNotEmpty();
-        return { value: void 0, done: true };
-      },
-      async throw(error) {
-        throw error;
-      },
-      [Symbol.asyncIterator]() {
-        return this;
-      }
-    };
-  }
-};
-var MAX_QUEUE_SIZE = 4;
-var DecoderWrapper = class {
-  constructor(onSample, onError) {
-    this.onSample = onSample;
-    this.onError = onError;
-    this.onDequeue = null;
-  }
-};
-var BaseMediaSampleSink = class {
-  /** @internal */
-  mediaSamplesInRange(startTimestamp = -Infinity, endTimestamp = Infinity, options) {
-    validateTimestamp(startTimestamp);
-    validateTimestamp(endTimestamp);
-    const sampleQueue = [];
-    let firstSampleQueued = false;
-    let lastSample = null;
-    let { promise: queueNotEmpty, resolve: onQueueNotEmpty } = promiseWithResolvers();
-    let { promise: queueDequeue, resolve: onQueueDequeue } = promiseWithResolvers();
-    let decoderIsFlushed = false;
-    let ended = false;
-    let terminated = false;
-    let decoder = null;
-    let outOfBandError = null;
-    let hasOutOfBandError = false;
-    const packetRetrievalOptions = {
-      ...options,
-      verifyKeyPackets: true,
-      metadataOnly: false
-    };
-    (async () => {
-      decoder = await this._createDecoder((sample) => {
-        onQueueDequeue();
-        if (sample.timestamp >= endTimestamp) {
-          ended = true;
-        }
-        if (ended) {
-          sample.close();
-          return;
-        }
-        if (lastSample) {
-          if (sample.timestamp > startTimestamp) {
-            sampleQueue.push(lastSample);
-            firstSampleQueued = true;
-          } else {
-            lastSample.close();
-          }
-        }
-        if (sample.timestamp >= startTimestamp) {
-          sampleQueue.push(sample);
-          firstSampleQueued = true;
-        }
-        lastSample = firstSampleQueued ? null : sample;
-        if (sampleQueue.length > 0) {
-          onQueueNotEmpty();
-          ({ promise: queueNotEmpty, resolve: onQueueNotEmpty } = promiseWithResolvers());
-        }
-      }, (error) => {
-        if (!hasOutOfBandError) {
-          outOfBandError = error;
-          hasOutOfBandError = true;
-          onQueueNotEmpty();
-        }
-      });
-      decoder.onDequeue = () => onQueueDequeue();
-      const packetSink = this._createPacketSink();
-      const keyPacket = await packetSink.getKeyPacket(startTimestamp, packetRetrievalOptions) ?? await packetSink.getFirstKeyPacket(packetRetrievalOptions);
-      let currentPacket = keyPacket;
-      const endPacket = void 0;
-      const packets = packetSink.packets(keyPacket ?? void 0, endPacket, packetRetrievalOptions);
-      await packets.next();
-      while (currentPacket && !ended && !this._track.input._disposed) {
-        if (sampleQueue.length + decoder.getDecodeQueueSize() >= MAX_QUEUE_SIZE) {
-          ({ promise: queueDequeue, resolve: onQueueDequeue } = promiseWithResolvers());
-          await queueDequeue;
-          continue;
-        }
-        decoder.decode(currentPacket);
-        const packetResult = await packets.next();
-        if (packetResult.done) {
-          break;
-        }
-        currentPacket = packetResult.value;
-      }
-      await packets.return();
-      if (!terminated && !this._track.input._disposed) {
-        await decoder.flush();
-      }
-      if (!firstSampleQueued && lastSample) {
-        sampleQueue.push(lastSample);
-        lastSample = null;
-      }
-      decoderIsFlushed = true;
-      onQueueNotEmpty();
-    })().catch((error) => {
-      if (!hasOutOfBandError) {
-        outOfBandError = error;
-        hasOutOfBandError = true;
-        onQueueNotEmpty();
-      }
-    }).finally(() => {
-      decoder?.close();
-    });
-    const track = this._track;
-    const closeSamples = () => {
-      lastSample?.close();
-      for (const sample of sampleQueue) {
-        sample.close();
-      }
-    };
-    return {
-      async next() {
-        while (true) {
-          if (track.input._disposed) {
-            terminated = true;
-            ended = true;
-            closeSamples();
-            throw new InputDisposedError();
-          } else if (terminated) {
-            return { value: void 0, done: true };
-          } else if (hasOutOfBandError) {
-            terminated = true;
-            ended = true;
-            closeSamples();
-            throw outOfBandError;
-          } else if (sampleQueue.length > 0) {
-            const value = sampleQueue.shift();
-            onQueueDequeue();
-            return { value, done: false };
-          } else if (!decoderIsFlushed) {
-            await queueNotEmpty;
-          } else {
-            return { value: void 0, done: true };
-          }
-        }
-      },
-      async return() {
-        terminated = true;
-        ended = true;
-        onQueueDequeue();
-        onQueueNotEmpty();
-        closeSamples();
-        return { value: void 0, done: true };
-      },
-      async throw(error) {
-        throw error;
-      },
-      [Symbol.asyncIterator]() {
-        return this;
-      }
-    };
-  }
-  /** @internal */
-  mediaSamplesAtTimestamps(timestamps, options) {
-    validateAnyIterable(timestamps);
-    const timestampIterator = toAsyncIterator(timestamps);
-    const timestampsOfInterest = [];
-    const sampleQueue = [];
-    let { promise: queueNotEmpty, resolve: onQueueNotEmpty } = promiseWithResolvers();
-    let { promise: queueDequeue, resolve: onQueueDequeue } = promiseWithResolvers();
-    let decoderIsFlushed = false;
-    let terminated = false;
-    let decoder = null;
-    let outOfBandError = null;
-    let hasOutOfBandError = false;
-    const pushToQueue = (sample) => {
-      sampleQueue.push(sample);
-      onQueueNotEmpty();
-      ({ promise: queueNotEmpty, resolve: onQueueNotEmpty } = promiseWithResolvers());
-    };
-    const retrievalOptions = {
-      ...options,
-      verifyKeyPackets: true,
-      metadataOnly: false
-    };
-    (async () => {
-      decoder = await this._createDecoder((sample) => {
-        onQueueDequeue();
-        if (terminated) {
-          sample.close();
-          return;
-        }
-        let sampleUses = 0;
-        while (timestampsOfInterest.length > 0 && sample.timestamp - timestampsOfInterest[0] > -1e-10) {
-          sampleUses++;
-          timestampsOfInterest.shift();
-        }
-        if (sampleUses > 0) {
-          for (let i = 0; i < sampleUses; i++) {
-            pushToQueue(i < sampleUses - 1 ? sample.clone() : sample);
-          }
+  async getMetadataTags() {
+    await this.readMetadata();
+    for (const segment of this.segments) {
+      if (!segment.metadataTagsPromise) {
+        if (this.reader.fileSize !== null) {
+          segment.metadataTagsPromise = this.loadSegmentMetadata(segment);
         } else {
-          sample.close();
+          segment.metadataTagsPromise = Promise.resolve();
         }
-      }, (error) => {
-        if (!hasOutOfBandError) {
-          outOfBandError = error;
-          hasOutOfBandError = true;
-          onQueueNotEmpty();
+      }
+      await segment.metadataTagsPromise;
+    }
+    let metadataTags = {};
+    for (const segment of this.segments) {
+      metadataTags = { ...metadataTags, ...segment.metadataTags };
+    }
+    return metadataTags;
+  }
+  readMetadata() {
+    return this.readMetadataPromise ??= (async () => {
+      let currentPos = 0;
+      while (true) {
+        let slice = this.reader.requestSliceRange(currentPos, MIN_HEADER_SIZE, MAX_HEADER_SIZE);
+        if (isThenable(slice))
+          slice = await slice;
+        if (!slice)
+          break;
+        const header = readElementHeader(slice);
+        if (!header) {
+          break;
         }
-      });
-      decoder.onDequeue = () => onQueueDequeue();
-      const packetSink = this._createPacketSink();
-      let lastPacket = null;
-      let lastKeyPacket = null;
-      let maxSequenceNumber = -1;
-      const decodePackets = async () => {
-        assert(lastKeyPacket);
-        assert(decoder);
-        let currentPacket = lastKeyPacket;
-        decoder.decode(currentPacket);
-        while (currentPacket.sequenceNumber < maxSequenceNumber) {
-          while (sampleQueue.length + decoder.getDecodeQueueSize() >= MAX_QUEUE_SIZE && !terminated) {
-            ({ promise: queueDequeue, resolve: onQueueDequeue } = promiseWithResolvers());
-            await queueDequeue;
-          }
-          if (terminated) {
+        const id = header.id;
+        let size = header.size;
+        const dataStartPos = slice.filePos;
+        if (id === EBMLId.EBML) {
+          assertDefinedSize(size);
+          let slice2 = this.reader.requestSlice(dataStartPos, size);
+          if (isThenable(slice2))
+            slice2 = await slice2;
+          if (!slice2)
+            break;
+          this.readContiguousElements(slice2);
+        } else if (id === EBMLId.Segment) {
+          await this.readSegment(dataStartPos, size);
+          if (size === void 0) {
             break;
           }
-          const nextPacket = await packetSink.getNextPacket(currentPacket, retrievalOptions);
-          if (!nextPacket) {
-            throw new Error("Internal error: couldn't get next packet when one was expected.");
+          if (this.reader.fileSize === null) {
+            break;
           }
-          decoder.decode(nextPacket);
-          currentPacket = nextPacket;
+        } else if (id === EBMLId.Cluster) {
+          if (this.reader.fileSize === null) {
+            break;
+          }
+          if (size === void 0) {
+            const nextElementPos = await searchForNextElementId(this.reader, dataStartPos, LEVEL_0_AND_1_EBML_IDS, this.reader.fileSize);
+            size = nextElementPos.pos - dataStartPos;
+          }
+          const lastSegment = last(this.segments);
+          if (lastSegment) {
+            lastSegment.elementEndPos = dataStartPos + size;
+          }
         }
-        maxSequenceNumber = -1;
-      };
-      const flushDecoder = async () => {
-        assert(decoder);
-        await decoder.flush();
-        for (let i = 0; i < timestampsOfInterest.length; i++) {
-          pushToQueue(null);
-        }
-        timestampsOfInterest.length = 0;
-      };
-      for await (const timestamp of timestampIterator) {
-        validateTimestamp(timestamp);
-        if (terminated || this._track.input._disposed) {
+        assertDefinedSize(size);
+        currentPos = dataStartPos + size;
+      }
+    })();
+  }
+  async readSegment(segmentDataStart, dataSize) {
+    this.currentSegment = {
+      seekHeadSeen: false,
+      infoSeen: false,
+      tracksSeen: false,
+      cuesSeen: false,
+      tagsSeen: false,
+      attachmentsSeen: false,
+      timestampScale: -1,
+      timestampFactor: -1,
+      duration: -1,
+      seekEntries: [],
+      tracks: [],
+      idToTrack: /* @__PURE__ */ new Map(),
+      cuePoints: [],
+      dataStartPos: segmentDataStart,
+      elementEndPos: dataSize === void 0 ? null : segmentDataStart + dataSize,
+      clusterSeekStartPos: segmentDataStart,
+      lastReadCluster: null,
+      clusterSummaries: /* @__PURE__ */ new Map(),
+      metadataTags: {},
+      metadataTagsPromise: null
+    };
+    this.segments.push(this.currentSegment);
+    let currentPos = segmentDataStart;
+    const visitedSeekHeadPositions = /* @__PURE__ */ new Set();
+    while (this.currentSegment.elementEndPos === null || currentPos < this.currentSegment.elementEndPos) {
+      let slice = this.reader.requestSliceRange(currentPos, MIN_HEADER_SIZE, MAX_HEADER_SIZE);
+      if (isThenable(slice))
+        slice = await slice;
+      if (!slice)
+        break;
+      const elementStartPos = currentPos;
+      const header = readElementHeader(slice);
+      if (!header || !LEVEL_1_EBML_IDS.includes(header.id) && header.id !== EBMLId.Void) {
+        const nextPos = await resync(this.reader, elementStartPos + 1, LEVEL_1_EBML_IDS, Math.min(this.currentSegment.elementEndPos ?? Infinity, elementStartPos + MAX_RESYNC_LENGTH));
+        if (nextPos) {
+          currentPos = nextPos;
+          continue;
+        } else {
           break;
         }
-        const targetPacket = await packetSink.getPacket(timestamp, retrievalOptions);
-        const keyPacket = targetPacket && await packetSink.getKeyPacket(timestamp, retrievalOptions);
-        if (!keyPacket) {
-          if (maxSequenceNumber !== -1) {
-            await decodePackets();
-            await flushDecoder();
-          }
-          pushToQueue(null);
-          lastPacket = null;
+      }
+      const { id, size } = header;
+      const dataStartPos = slice.filePos;
+      const metadataElementIndex = METADATA_ELEMENTS.findIndex((x) => x.id === id);
+      if (metadataElementIndex !== -1) {
+        const field = METADATA_ELEMENTS[metadataElementIndex].flag;
+        this.currentSegment[field] = true;
+        if (id === EBMLId.SeekHead) {
+          visitedSeekHeadPositions.add(elementStartPos - segmentDataStart);
+        }
+        assertDefinedSize(size);
+        let slice2 = this.reader.requestSlice(dataStartPos, size);
+        if (isThenable(slice2))
+          slice2 = await slice2;
+        if (slice2) {
+          this.readContiguousElements(slice2);
+        }
+      } else if (id === EBMLId.Tags || id === EBMLId.Attachments) {
+        if (id === EBMLId.Tags) {
+          this.currentSegment.tagsSeen = true;
+        } else {
+          this.currentSegment.attachmentsSeen = true;
+        }
+        assertDefinedSize(size);
+        let slice2 = this.reader.requestSlice(dataStartPos, size);
+        if (isThenable(slice2))
+          slice2 = await slice2;
+        if (slice2) {
+          this.readContiguousElements(slice2);
+        }
+      } else if (id === EBMLId.Cluster) {
+        this.currentSegment.clusterSeekStartPos = elementStartPos;
+        break;
+      }
+      if (size === void 0) {
+        break;
+      } else {
+        currentPos = dataStartPos + size;
+      }
+    }
+    if (this.reader.fileSize !== null) {
+      for (let i = 0; i < this.currentSegment.seekEntries.length; i++) {
+        const seekEntry = this.currentSegment.seekEntries[i];
+        if (seekEntry.id !== EBMLId.SeekHead || visitedSeekHeadPositions.has(seekEntry.segmentPosition)) {
           continue;
         }
-        if (lastPacket && (keyPacket.sequenceNumber !== lastKeyPacket.sequenceNumber || targetPacket.timestamp < lastPacket.timestamp)) {
-          await decodePackets();
-          await flushDecoder();
+        visitedSeekHeadPositions.add(seekEntry.segmentPosition);
+        if (!this.claimSeekTarget(segmentDataStart + seekEntry.segmentPosition)) {
+          continue;
         }
-        timestampsOfInterest.push(targetPacket.timestamp);
-        maxSequenceNumber = Math.max(targetPacket.sequenceNumber, maxSequenceNumber);
-        lastPacket = targetPacket;
-        lastKeyPacket = keyPacket;
+        let slice = this.reader.requestSliceRange(segmentDataStart + seekEntry.segmentPosition, MIN_HEADER_SIZE, MAX_HEADER_SIZE);
+        if (isThenable(slice))
+          slice = await slice;
+        if (!slice)
+          continue;
+        const header = readElementHeader(slice);
+        if (!header || header.id !== EBMLId.SeekHead)
+          continue;
+        const { size } = header;
+        assertDefinedSize(size);
+        let dataSlice = this.reader.requestSlice(slice.filePos, size);
+        if (isThenable(dataSlice))
+          dataSlice = await dataSlice;
+        if (!dataSlice)
+          continue;
+        this.readContiguousElements(dataSlice);
       }
-      if (!terminated && !this._track.input._disposed) {
-        if (maxSequenceNumber !== -1) {
-          await decodePackets();
+    }
+    this.currentSegment.seekEntries.sort((a, b) => a.segmentPosition - b.segmentPosition);
+    if (this.reader.fileSize !== null) {
+      for (const seekEntry of this.currentSegment.seekEntries) {
+        const target = METADATA_ELEMENTS.find((x) => x.id === seekEntry.id);
+        if (!target) {
+          continue;
         }
-        await flushDecoder();
+        if (this.currentSegment[target.flag])
+          continue;
+        if (!this.claimSeekTarget(segmentDataStart + seekEntry.segmentPosition))
+          continue;
+        let slice = this.reader.requestSliceRange(segmentDataStart + seekEntry.segmentPosition, MIN_HEADER_SIZE, MAX_HEADER_SIZE);
+        if (isThenable(slice))
+          slice = await slice;
+        if (!slice)
+          continue;
+        const header = readElementHeader(slice);
+        if (!header)
+          continue;
+        const { id, size } = header;
+        if (id !== target.id)
+          continue;
+        assertDefinedSize(size);
+        this.currentSegment[target.flag] = true;
+        let dataSlice = this.reader.requestSlice(slice.filePos, size);
+        if (isThenable(dataSlice))
+          dataSlice = await dataSlice;
+        if (!dataSlice)
+          continue;
+        this.readContiguousElements(dataSlice);
       }
-      decoderIsFlushed = true;
-      onQueueNotEmpty();
-    })().catch((error) => {
-      if (!hasOutOfBandError) {
-        outOfBandError = error;
-        hasOutOfBandError = true;
-        onQueueNotEmpty();
+    }
+    if (this.currentSegment.timestampScale === -1) {
+      this.currentSegment.timestampScale = 1e6;
+      this.currentSegment.timestampFactor = 1e9 / 1e6;
+    }
+    for (const track of this.currentSegment.tracks) {
+      if (track.defaultDurationNs !== null) {
+        track.defaultDuration = this.currentSegment.timestampFactor * track.defaultDurationNs / 1e9;
       }
-    }).finally(() => {
-      decoder?.close();
-    });
-    const track = this._track;
-    const closeSamples = () => {
-      for (const sample of sampleQueue) {
-        sample?.close();
+    }
+    for (const cuePoint of this.currentSegment.cuePoints) {
+      const track = this.currentSegment.idToTrack.get(cuePoint.trackId);
+      if (track) {
+        track.cuePoints.push(cuePoint);
       }
-    };
-    return {
-      async next() {
-        while (true) {
-          if (track.input._disposed) {
-            terminated = true;
-            closeSamples();
-            throw new InputDisposedError();
-          } else if (terminated) {
-            return { value: void 0, done: true };
-          } else if (hasOutOfBandError) {
-            terminated = true;
-            closeSamples();
-            throw outOfBandError;
-          } else if (sampleQueue.length > 0) {
-            const value = sampleQueue.shift();
-            assert(value !== void 0);
-            onQueueDequeue();
-            return { value, done: false };
-          } else if (!decoderIsFlushed) {
-            await queueNotEmpty;
-          } else {
-            return { value: void 0, done: true };
-          }
+    }
+    for (const track of this.currentSegment.tracks) {
+      const cuePoints = track.cuePoints;
+      cuePoints.sort((a, b) => a.time - b.time);
+      let writeIndex = 0;
+      for (const cuePoint of cuePoints) {
+        if (writeIndex === 0 || cuePoint.time !== cuePoints[writeIndex - 1].time) {
+          cuePoints[writeIndex++] = cuePoint;
         }
-      },
-      async return() {
-        terminated = true;
-        onQueueDequeue();
-        onQueueNotEmpty();
-        closeSamples();
-        return { value: void 0, done: true };
-      },
-      async throw(error) {
-        throw error;
-      },
-      [Symbol.asyncIterator]() {
-        return this;
       }
-    };
+      cuePoints.length = writeIndex;
+    }
+    let trackWithMostCuePoints = null;
+    let maxCuePointCount = -Infinity;
+    for (const track of this.currentSegment.tracks) {
+      if (track.cuePoints.length > maxCuePointCount) {
+        maxCuePointCount = track.cuePoints.length;
+        trackWithMostCuePoints = track;
+      }
+    }
+    for (const track of this.currentSegment.tracks) {
+      if (track.cuePoints.length === 0) {
+        track.cuePoints = trackWithMostCuePoints.cuePoints;
+      }
+    }
+    this.currentSegment = null;
   }
-};
-var VideoDecoderWrapper = class extends DecoderWrapper {
-  constructor(onSample, onError, codec, decoderConfig, rotation, flip, timeResolution) {
-    super(onSample, onError);
-    this.codec = codec;
-    this.decoderConfig = decoderConfig;
-    this.rotation = rotation;
-    this.flip = flip;
-    this.timeResolution = timeResolution;
-    this.decoder = null;
-    this.customDecoder = null;
-    this.customDecoderCallSerializer = new CallSerializer();
-    this.customDecoderQueueSize = 0;
-    this.inputTimestamps = [];
-    this.sampleQueue = [];
-    this.currentPacketIndex = 0;
-    this.raslSkipped = false;
-    this.alphaDecoder = null;
-    this.alphaHadKeyframe = false;
-    this.colorQueue = [];
-    this.alphaQueue = [];
-    this.merger = null;
-    this.decodedAlphaChunkCount = 0;
-    this.alphaDecoderQueueSize = 0;
-    this.nullAlphaFrameQueue = [];
-    this.currentAlphaPacketIndex = 0;
-    this.alphaRaslSkipped = false;
-    this.finalSamples = [];
-    this.mergeAlphaPromises = [];
-    const MatchingCustomDecoder = customVideoDecoders.find((x) => x.supports(codec, decoderConfig));
-    if (MatchingCustomDecoder) {
-      this.customDecoder = new MatchingCustomDecoder();
-      this.customDecoder.codec = codec;
-      this.customDecoder.config = decoderConfig;
-      this.customDecoder.onSample = (sample) => {
-        if (!(sample instanceof VideoSample)) {
-          throw new TypeError("The argument passed to onSample must be a VideoSample.");
+  async readCluster(startPos, segment) {
+    if (segment.lastReadCluster?.elementStartPos === startPos) {
+      return segment.lastReadCluster;
+    }
+    let headerSlice = this.reader.requestSliceRange(startPos, MIN_HEADER_SIZE, MAX_HEADER_SIZE);
+    if (isThenable(headerSlice))
+      headerSlice = await headerSlice;
+    assert(headerSlice);
+    const elementStartPos = startPos;
+    const elementHeader = readElementHeader(headerSlice);
+    assert(elementHeader);
+    const id = elementHeader.id;
+    assert(id === EBMLId.Cluster);
+    let size = elementHeader.size;
+    const dataStartPos = headerSlice.filePos;
+    if (size === void 0) {
+      const nextElementPos = await searchForNextElementId(this.reader, dataStartPos, LEVEL_0_AND_1_EBML_IDS, segment.elementEndPos);
+      size = nextElementPos.pos - dataStartPos;
+    }
+    let dataSlice = this.reader.requestSlice(dataStartPos, size);
+    if (isThenable(dataSlice))
+      dataSlice = await dataSlice;
+    const cluster = {
+      segment,
+      elementStartPos,
+      elementEndPos: dataStartPos + size,
+      dataStartPos,
+      timestamp: -1,
+      trackData: /* @__PURE__ */ new Map()
+    };
+    if (dataSlice) {
+      this.currentCluster = cluster;
+      try {
+        const endPos = this.readContiguousElements(dataSlice, LEVEL_0_AND_1_EBML_IDS);
+        cluster.elementEndPos = endPos;
+      } finally {
+        this.currentCluster = null;
+        this.currentBlock = null;
+      }
+    }
+    for (const [, trackData] of cluster.trackData) {
+      const track = trackData.track;
+      assert(trackData.blocks.length > 0);
+      let hasLacedBlocks = false;
+      for (let i = 0; i < trackData.blocks.length; i++) {
+        const block = trackData.blocks[i];
+        block.timestamp += cluster.timestamp;
+        hasLacedBlocks ||= block.lacing !== BlockLacing.None;
+      }
+      trackData.presentationTimestamps = trackData.blocks.map((block, i) => ({ timestamp: block.timestamp, blockIndex: i })).sort((a, b) => a.timestamp - b.timestamp);
+      for (let i = 0; i < trackData.presentationTimestamps.length; i++) {
+        const currentEntry = trackData.presentationTimestamps[i];
+        const currentBlock = trackData.blocks[currentEntry.blockIndex];
+        if (trackData.firstKeyFrameTimestamp === null && currentBlock.isKeyFrame) {
+          trackData.firstKeyFrameTimestamp = currentBlock.timestamp;
         }
-        this.finalizeAndEmitSample(sample);
-      };
-      this.customDecoder.onError = (error) => {
-        onError(error);
-      };
-      void this.customDecoderCallSerializer.call(() => this.customDecoder.init()).catch((error) => onError(error));
-    } else {
-      const colorHandler = (frame) => {
-        if (this.alphaQueue.length > 0) {
-          const alphaFrame = this.alphaQueue.shift();
-          assert(alphaFrame !== void 0);
-          void this.mergeAlpha(frame, alphaFrame);
-        } else {
-          this.colorQueue.push(frame);
-        }
-      };
-      if (isChromium()) {
-        if (codec === "avc" && this.decoderConfig.description) {
-          const record = deserializeAvcDecoderConfigurationRecord(toUint8Array(this.decoderConfig.description));
-          if (record && record.sequenceParameterSets.length > 0) {
-            const sps = parseAvcSps(record.sequenceParameterSets[0]);
-            if (sps) {
-              if (sps.frameMbsOnlyFlag === 0) {
-                this.decoderConfig = {
-                  ...this.decoderConfig,
-                  hardwareAcceleration: "prefer-software"
-                };
-              }
-              if (sps.maxDecFrameBuffering !== 0 && sps.bitstreamRestrictionFlag !== 1) {
-                record.sequenceParameterSets[0] = addAvcBitstreamRestriction(sps);
-                this.decoderConfig = {
-                  ...this.decoderConfig,
-                  description: serializeAvcDecoderConfigurationRecord(record)
-                };
-              }
+        if (i < trackData.presentationTimestamps.length - 1) {
+          const nextEntry2 = trackData.presentationTimestamps[i + 1];
+          currentBlock.duration = nextEntry2.timestamp - currentBlock.timestamp;
+        } else if (currentBlock.duration === 0) {
+          if (track.defaultDuration != null) {
+            if (currentBlock.lacing === BlockLacing.None) {
+              currentBlock.duration = track.defaultDuration;
+            } else {
             }
           }
         }
-        if (!colorSpaceIsComplete(this.decoderConfig.colorSpace)) {
-          this.decoderConfig = {
-            ...this.decoderConfig,
-            colorSpace: {
-              primaries: this.decoderConfig.colorSpace?.primaries ?? "bt709",
-              matrix: this.decoderConfig.colorSpace?.matrix ?? "bt709",
-              transfer: this.decoderConfig.colorSpace?.transfer ?? "bt709",
-              fullRange: this.decoderConfig.colorSpace?.fullRange ?? false
+      }
+      if (hasLacedBlocks) {
+        trackData.blocks = this.expandLacedBlocks(trackData.blocks, track);
+        trackData.presentationTimestamps = trackData.blocks.map((block, i) => ({ timestamp: block.timestamp, blockIndex: i })).sort((a, b) => a.timestamp - b.timestamp);
+      }
+      const firstBlock = trackData.blocks[trackData.presentationTimestamps[0].blockIndex];
+      const lastBlock = trackData.blocks[last(trackData.presentationTimestamps).blockIndex];
+      trackData.startTimestamp = firstBlock.timestamp;
+      trackData.endTimestamp = lastBlock.timestamp + lastBlock.duration;
+      const insertionIndex = binarySearchLessOrEqual(track.clusterPositionCache, trackData.startTimestamp, (x) => x.startTimestamp);
+      const previousEntry = track.clusterPositionCache[insertionIndex];
+      const nextEntry = track.clusterPositionCache[insertionIndex + 1];
+      if ((!previousEntry || previousEntry.elementStartPos < elementStartPos) && (!nextEntry || nextEntry.elementStartPos > elementStartPos)) {
+        track.clusterPositionCache.splice(insertionIndex + 1, 0, {
+          elementStartPos: cluster.elementStartPos,
+          startTimestamp: trackData.startTimestamp
+        });
+      }
+    }
+    segment.lastReadCluster = cluster;
+    segment.clusterSummaries.set(startPos, {
+      elementEndPos: cluster.elementEndPos,
+      trackIds: new Set(cluster.trackData.keys())
+    });
+    return cluster;
+  }
+  getTrackDataInCluster(cluster, trackNumber) {
+    let trackData = cluster.trackData.get(trackNumber);
+    if (!trackData) {
+      const track = cluster.segment.idToTrack.get(trackNumber);
+      if (!track) {
+        return null;
+      }
+      trackData = {
+        track,
+        startTimestamp: 0,
+        endTimestamp: 0,
+        firstKeyFrameTimestamp: null,
+        blocks: [],
+        presentationTimestamps: []
+      };
+      cluster.trackData.set(trackNumber, trackData);
+    }
+    return trackData;
+  }
+  expandLacedBlocks(blocks, track) {
+    const expandedBlocks = [];
+    for (const originalBlock of blocks) {
+      if (originalBlock.lacing === BlockLacing.None) {
+        expandedBlocks.push(originalBlock);
+        continue;
+      }
+      const slice = FileSlice.tempFromBytes(originalBlock.data);
+      if (slice.length === 0) {
+        throw new Error("Invalid laced block: no data.");
+      }
+      const frameSizes = [];
+      const frameCount = readU8(slice) + 1;
+      switch (originalBlock.lacing) {
+        case BlockLacing.Xiph:
+          {
+            let totalUsedSize = 0;
+            for (let i = 0; i < frameCount - 1; i++) {
+              let frameSize = 0;
+              while (slice.bufferPos < slice.length) {
+                const value = readU8(slice);
+                frameSize += value;
+                if (value < 255) {
+                  frameSizes.push(frameSize);
+                  totalUsedSize += frameSize;
+                  break;
+                }
+              }
             }
+            frameSizes.push(slice.length - (slice.bufferPos + totalUsedSize));
+          }
+          ;
+          break;
+        case BlockLacing.FixedSize:
+          {
+            const totalDataSize = slice.length - 1;
+            const frameSize = Math.floor(totalDataSize / frameCount);
+            for (let i = 0; i < frameCount; i++) {
+              frameSizes.push(frameSize);
+            }
+          }
+          ;
+          break;
+        case BlockLacing.Ebml:
+          {
+            const firstResult = readVarInt(slice);
+            if (firstResult === null) {
+              throw new Error("Invalid EBML lacing: bad frame size.");
+            }
+            let currentSize = firstResult;
+            frameSizes.push(currentSize);
+            let totalUsedSize = currentSize;
+            for (let i = 1; i < frameCount - 1; i++) {
+              const startPos = slice.bufferPos;
+              const diffResult = readVarInt(slice);
+              if (diffResult === null) {
+                throw new Error("Invalid EBML lacing: bad frame size.");
+              }
+              const unsignedDiff = diffResult;
+              const width = slice.bufferPos - startPos;
+              const bias = (1 << width * 7 - 1) - 1;
+              const diff = unsignedDiff - bias;
+              currentSize += diff;
+              frameSizes.push(currentSize);
+              totalUsedSize += currentSize;
+            }
+            frameSizes.push(slice.length - (slice.bufferPos + totalUsedSize));
+          }
+          ;
+          break;
+        default:
+          assert(false);
+      }
+      if (frameSizes.length !== frameCount || frameSizes.some((x) => x <= 0)) {
+        throw new Error("Invalid block lacing: frame sizes don't match the block.");
+      }
+      const blockDuration = originalBlock.duration || frameCount * (track.defaultDuration ?? 0);
+      for (let i = 0; i < frameCount; i++) {
+        const frameSize = frameSizes[i];
+        const frameData = readBytes(slice, frameSize);
+        const frameTimestamp = originalBlock.timestamp + blockDuration * i / frameCount;
+        const frameDuration = blockDuration / frameCount;
+        expandedBlocks.push({
+          timestamp: frameTimestamp,
+          duration: frameDuration,
+          isKeyFrame: originalBlock.isKeyFrame,
+          data: frameData,
+          lacing: BlockLacing.None,
+          decoded: originalBlock.decoded,
+          postProcessed: false,
+          mainAdditional: originalBlock.mainAdditional
+        });
+      }
+    }
+    return expandedBlocks;
+  }
+  async loadSegmentMetadata(segment) {
+    for (const seekEntry of segment.seekEntries) {
+      if (seekEntry.id === EBMLId.Tags && !segment.tagsSeen) {
+      } else if (seekEntry.id === EBMLId.Attachments && !segment.attachmentsSeen) {
+      } else {
+        continue;
+      }
+      if (!this.claimSeekTarget(segment.dataStartPos + seekEntry.segmentPosition)) {
+        continue;
+      }
+      let slice = this.reader.requestSliceRange(segment.dataStartPos + seekEntry.segmentPosition, MIN_HEADER_SIZE, MAX_HEADER_SIZE);
+      if (isThenable(slice))
+        slice = await slice;
+      if (!slice)
+        continue;
+      const header = readElementHeader(slice);
+      if (!header || header.id !== seekEntry.id)
+        continue;
+      const { size } = header;
+      assertDefinedSize(size);
+      let dataSlice = this.reader.requestSlice(slice.filePos, size);
+      if (isThenable(dataSlice))
+        dataSlice = await dataSlice;
+      if (dataSlice) {
+        assert(!this.currentSegment);
+        this.currentSegment = segment;
+        try {
+          this.readContiguousElements(dataSlice);
+        } finally {
+          this.currentSegment = null;
+        }
+      }
+      if (seekEntry.id === EBMLId.Tags) {
+        segment.tagsSeen = true;
+      } else if (seekEntry.id === EBMLId.Attachments) {
+        segment.attachmentsSeen = true;
+      }
+    }
+  }
+  claimSeekTarget(position) {
+    if (this.claimedSeekTargets.has(position)) {
+      return false;
+    }
+    this.claimedSeekTargets.add(position);
+    return true;
+  }
+  readContiguousElements(slice, stopIds) {
+    if (this.elementNestingDepth === MAX_ELEMENT_NESTING_DEPTH) {
+      throw new Error("Invalid file: elements are nested too deeply.");
+    }
+    this.elementNestingDepth++;
+    try {
+      while (slice.remainingLength >= MIN_HEADER_SIZE) {
+        const startPos = slice.filePos;
+        const foundElement = this.traverseElement(slice, stopIds);
+        if (!foundElement) {
+          return startPos;
+        }
+      }
+      return slice.filePos;
+    } finally {
+      this.elementNestingDepth--;
+    }
+  }
+  traverseElement(slice, stopIds) {
+    const header = readElementHeader(slice);
+    if (!header) {
+      return false;
+    }
+    if (stopIds && stopIds.includes(header.id)) {
+      return false;
+    }
+    const { id, size } = header;
+    const dataStartPos = slice.filePos;
+    assertDefinedSize(size);
+    if (dataStartPos + size > slice.end) {
+      return false;
+    }
+    switch (id) {
+      case EBMLId.DocType:
+        {
+          this.isWebM = readAsciiString(slice, size) === "webm";
+        }
+        ;
+        break;
+      case EBMLId.Seek:
+        {
+          if (!this.currentSegment)
+            break;
+          const seekEntry = { id: -1, segmentPosition: -1 };
+          this.currentSegment.seekEntries.push(seekEntry);
+          this.readContiguousElements(slice.slice(dataStartPos, size));
+          if (seekEntry.id === -1 || seekEntry.segmentPosition === -1) {
+            this.currentSegment.seekEntries.pop();
+          }
+        }
+        ;
+        break;
+      case EBMLId.SeekID:
+        {
+          const lastSeekEntry = this.currentSegment?.seekEntries[this.currentSegment.seekEntries.length - 1];
+          if (!lastSeekEntry)
+            break;
+          lastSeekEntry.id = readUnsignedInt(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.SeekPosition:
+        {
+          const lastSeekEntry = this.currentSegment?.seekEntries[this.currentSegment.seekEntries.length - 1];
+          if (!lastSeekEntry)
+            break;
+          lastSeekEntry.segmentPosition = readUnsignedInt(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.TimestampScale:
+        {
+          if (!this.currentSegment)
+            break;
+          const timestampScale = readUnsignedInt(slice, size);
+          if (timestampScale === 0) {
+            throw new Error("Invalid TimestampScale element: must not be 0.");
+          }
+          this.currentSegment.timestampScale = timestampScale;
+          this.currentSegment.timestampFactor = 1e9 / timestampScale;
+        }
+        ;
+        break;
+      case EBMLId.Duration:
+        {
+          if (!this.currentSegment)
+            break;
+          this.currentSegment.duration = readFloat(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.TrackEntry:
+        {
+          if (!this.currentSegment)
+            break;
+          this.currentTrack = {
+            id: -1,
+            segment: this.currentSegment,
+            demuxer: this,
+            clusterPositionCache: [],
+            cuePoints: [],
+            disposition: {
+              ...DEFAULT_TRACK_DISPOSITION,
+              primary: false
+            },
+            trackBacking: null,
+            codecId: null,
+            codecPrivate: null,
+            defaultDuration: null,
+            defaultDurationNs: null,
+            name: null,
+            languageCode: "eng",
+            // The default in Matroska
+            hasLanguageBcp47: false,
+            decodingInstructions: [],
+            info: null
+          };
+          this.readContiguousElements(slice.slice(dataStartPos, size));
+          if (!this.currentTrack) {
+            break;
+          }
+          if (this.currentTrack.decodingInstructions.some((instruction) => {
+            return instruction.data?.type !== "decompress" || instruction.scope !== ContentEncodingScope.Block || instruction.data.algorithm !== ContentCompAlgo.HeaderStripping;
+          })) {
+            Logging._warn(`Track #${this.currentTrack.id} has an unsupported content encoding; dropping.`);
+            this.currentTrack = null;
+          }
+          if (this.currentTrack && this.currentSegment.idToTrack.has(this.currentTrack.id)) {
+            Logging._warn(`Track #${this.currentTrack.id} is defined more than once; dropping.`);
+            this.currentTrack = null;
+          }
+          if (this.currentTrack && this.currentTrack.id !== -1 && this.currentTrack.codecId && this.currentTrack.info) {
+            const slashIndex = this.currentTrack.codecId.indexOf("/");
+            const codecIdWithoutSuffix = slashIndex === -1 ? this.currentTrack.codecId : this.currentTrack.codecId.slice(0, slashIndex);
+            if (this.currentTrack.info.type === "video" && this.currentTrack.info.width !== -1 && this.currentTrack.info.height !== -1) {
+              this.currentTrack.info.squarePixelWidth = this.currentTrack.info.width;
+              this.currentTrack.info.squarePixelHeight = this.currentTrack.info.height;
+              if (this.currentTrack.info.displayWidth !== null && this.currentTrack.info.displayHeight !== null) {
+                const num = this.currentTrack.info.displayWidth * this.currentTrack.info.height;
+                const den = this.currentTrack.info.displayHeight * this.currentTrack.info.width;
+                if (num > 0 && den > 0) {
+                  if (num > den) {
+                    this.currentTrack.info.squarePixelWidth = Math.round(this.currentTrack.info.width * num / den);
+                  } else {
+                    this.currentTrack.info.squarePixelHeight = Math.round(this.currentTrack.info.height * den / num);
+                  }
+                }
+              }
+              if (this.currentTrack.codecId === CODEC_STRING_MAP.avc) {
+                this.currentTrack.info.codec = "avc";
+                this.currentTrack.info.codecDescription = this.currentTrack.codecPrivate;
+              } else if (this.currentTrack.codecId === CODEC_STRING_MAP.hevc) {
+                this.currentTrack.info.codec = "hevc";
+                this.currentTrack.info.codecDescription = this.currentTrack.codecPrivate;
+              } else if (codecIdWithoutSuffix === CODEC_STRING_MAP.vp8) {
+                this.currentTrack.info.codec = "vp8";
+              } else if (codecIdWithoutSuffix === CODEC_STRING_MAP.vp9) {
+                this.currentTrack.info.codec = "vp9";
+              } else if (codecIdWithoutSuffix === CODEC_STRING_MAP.av1) {
+                this.currentTrack.info.codec = "av1";
+              } else if (codecIdWithoutSuffix === CODEC_STRING_MAP.prores) {
+                const format = this.currentTrack.codecPrivate ? textDecoder.decode(this.currentTrack.codecPrivate) : "";
+                if (PRORES_FOURCCS.includes(format)) {
+                  this.currentTrack.info.codec = "prores";
+                  this.currentTrack.info.proresFormat = format;
+                } else {
+                }
+              }
+              const videoTrack = this.currentTrack;
+              this.currentTrack.trackBacking = new MatroskaVideoTrackBacking(videoTrack);
+              this.currentSegment.tracks.push(this.currentTrack);
+              this.currentSegment.idToTrack.set(this.currentTrack.id, this.currentTrack);
+            } else if (this.currentTrack.info.type === "audio") {
+              if (codecIdWithoutSuffix === CODEC_STRING_MAP.aac) {
+                this.currentTrack.info.codec = "aac";
+                this.currentTrack.info.aacCodecInfo = {
+                  isMpeg2: this.currentTrack.codecId.includes("MPEG2"),
+                  objectType: null
+                };
+                this.currentTrack.info.codecDescription = this.currentTrack.codecPrivate;
+              } else if (this.currentTrack.codecId === CODEC_STRING_MAP.mp3) {
+                this.currentTrack.info.codec = "mp3";
+              } else if (codecIdWithoutSuffix === CODEC_STRING_MAP.opus) {
+                this.currentTrack.info.codec = "opus";
+                this.currentTrack.info.codecDescription = this.currentTrack.codecPrivate;
+                this.currentTrack.info.sampleRate = OPUS_SAMPLE_RATE;
+              } else if (codecIdWithoutSuffix === CODEC_STRING_MAP.vorbis) {
+                this.currentTrack.info.codec = "vorbis";
+                this.currentTrack.info.codecDescription = this.currentTrack.codecPrivate;
+              } else if (codecIdWithoutSuffix === CODEC_STRING_MAP.flac) {
+                this.currentTrack.info.codec = "flac";
+                this.currentTrack.info.codecDescription = this.currentTrack.codecPrivate;
+              } else if (codecIdWithoutSuffix === CODEC_STRING_MAP.ac3) {
+                this.currentTrack.info.codec = "ac3";
+                this.currentTrack.info.codecDescription = this.currentTrack.codecPrivate;
+              } else if (codecIdWithoutSuffix === CODEC_STRING_MAP.eac3) {
+                this.currentTrack.info.codec = "eac3";
+                this.currentTrack.info.codecDescription = this.currentTrack.codecPrivate;
+              } else if (codecIdWithoutSuffix === CODEC_STRING_MAP.dts) {
+                this.currentTrack.info.codec = "dts";
+                if (this.currentTrack.codecId === "A_DTS/EXPRESS") {
+                  this.currentTrack.info.dtsFormat = "dtse";
+                } else if (this.currentTrack.codecId === "A_DTS/LOSSLESS") {
+                  this.currentTrack.info.dtsFormat = "dtsl";
+                }
+              } else if (this.currentTrack.codecId === "A_PCM/INT/LIT") {
+                if (this.currentTrack.info.bitDepth === 8) {
+                  this.currentTrack.info.codec = "pcm-u8";
+                } else if (this.currentTrack.info.bitDepth === 16) {
+                  this.currentTrack.info.codec = "pcm-s16";
+                } else if (this.currentTrack.info.bitDepth === 24) {
+                  this.currentTrack.info.codec = "pcm-s24";
+                } else if (this.currentTrack.info.bitDepth === 32) {
+                  this.currentTrack.info.codec = "pcm-s32";
+                }
+              } else if (this.currentTrack.codecId === "A_PCM/INT/BIG") {
+                if (this.currentTrack.info.bitDepth === 8) {
+                  this.currentTrack.info.codec = "pcm-u8";
+                } else if (this.currentTrack.info.bitDepth === 16) {
+                  this.currentTrack.info.codec = "pcm-s16be";
+                } else if (this.currentTrack.info.bitDepth === 24) {
+                  this.currentTrack.info.codec = "pcm-s24be";
+                } else if (this.currentTrack.info.bitDepth === 32) {
+                  this.currentTrack.info.codec = "pcm-s32be";
+                }
+              } else if (this.currentTrack.codecId === "A_PCM/FLOAT/IEEE") {
+                if (this.currentTrack.info.bitDepth === 32) {
+                  this.currentTrack.info.codec = "pcm-f32";
+                } else if (this.currentTrack.info.bitDepth === 64) {
+                  this.currentTrack.info.codec = "pcm-f64";
+                }
+              }
+              const audioTrack = this.currentTrack;
+              this.currentTrack.trackBacking = new MatroskaAudioTrackBacking(audioTrack);
+              this.currentSegment.tracks.push(this.currentTrack);
+              this.currentSegment.idToTrack.set(this.currentTrack.id, this.currentTrack);
+            }
+          }
+          this.currentTrack = null;
+        }
+        ;
+        break;
+      case EBMLId.TrackNumber:
+        {
+          if (!this.currentTrack)
+            break;
+          this.currentTrack.id = readUnsignedInt(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.TrackType:
+        {
+          if (!this.currentTrack)
+            break;
+          const type = readUnsignedInt(slice, size);
+          if (type === 1) {
+            this.currentTrack.info = {
+              type: "video",
+              width: -1,
+              height: -1,
+              displayWidth: null,
+              displayHeight: null,
+              displayUnit: null,
+              squarePixelWidth: -1,
+              squarePixelHeight: -1,
+              horizontalScale: 1,
+              verticalScale: 1,
+              rotation: 0,
+              codec: null,
+              codecDescription: null,
+              colorSpace: { ...EMPTY_COLOR_SPACE },
+              alphaMode: false,
+              proresFormat: null
+            };
+          } else if (type === 2) {
+            this.currentTrack.info = {
+              type: "audio",
+              numberOfChannels: 1,
+              // Default value
+              sampleRate: 8e3,
+              // Default value
+              bitDepth: -1,
+              codec: null,
+              codecDescription: null,
+              aacCodecInfo: null,
+              dtsFormat: null
+            };
+          }
+        }
+        ;
+        break;
+      case EBMLId.FlagEnabled:
+        {
+          if (!this.currentTrack)
+            break;
+          const enabled = readUnsignedInt(slice, size);
+          if (!enabled) {
+            this.currentTrack = null;
+          }
+        }
+        ;
+        break;
+      case EBMLId.FlagDefault:
+        {
+          if (!this.currentTrack)
+            break;
+          this.currentTrack.disposition.default = !!readUnsignedInt(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.FlagForced:
+        {
+          if (!this.currentTrack)
+            break;
+          this.currentTrack.disposition.forced = !!readUnsignedInt(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.FlagOriginal:
+        {
+          if (!this.currentTrack)
+            break;
+          this.currentTrack.disposition.original = !!readUnsignedInt(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.FlagHearingImpaired:
+        {
+          if (!this.currentTrack)
+            break;
+          this.currentTrack.disposition.hearingImpaired = !!readUnsignedInt(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.FlagVisualImpaired:
+        {
+          if (!this.currentTrack)
+            break;
+          this.currentTrack.disposition.visuallyImpaired = !!readUnsignedInt(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.FlagCommentary:
+        {
+          if (!this.currentTrack)
+            break;
+          this.currentTrack.disposition.commentary = !!readUnsignedInt(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.CodecID:
+        {
+          if (!this.currentTrack)
+            break;
+          this.currentTrack.codecId = readAsciiString(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.CodecPrivate:
+        {
+          if (!this.currentTrack)
+            break;
+          this.currentTrack.codecPrivate = readBytes(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.DefaultDuration:
+        {
+          if (!this.currentTrack)
+            break;
+          this.currentTrack.defaultDurationNs = readUnsignedInt(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.Name:
+        {
+          if (!this.currentTrack)
+            break;
+          this.currentTrack.name = readUnicodeString(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.Language:
+        {
+          if (!this.currentTrack)
+            break;
+          if (this.currentTrack.hasLanguageBcp47) {
+            break;
+          }
+          this.currentTrack.languageCode = readAsciiString(slice, size);
+          if (!isIso639Dash2LanguageCode(this.currentTrack.languageCode)) {
+            this.currentTrack.languageCode = UNDETERMINED_LANGUAGE;
+          }
+        }
+        ;
+        break;
+      case EBMLId.LanguageBCP47:
+        {
+          if (!this.currentTrack)
+            break;
+          const bcp47 = readAsciiString(slice, size);
+          const languageSubtag = bcp47.split("-")[0];
+          if (languageSubtag) {
+            this.currentTrack.languageCode = languageSubtag;
+          } else {
+            this.currentTrack.languageCode = UNDETERMINED_LANGUAGE;
+          }
+          this.currentTrack.hasLanguageBcp47 = true;
+        }
+        ;
+        break;
+      case EBMLId.Video:
+        {
+          if (this.currentTrack?.info?.type !== "video")
+            break;
+          this.readContiguousElements(slice.slice(dataStartPos, size));
+        }
+        ;
+        break;
+      case EBMLId.PixelWidth:
+        {
+          if (this.currentTrack?.info?.type !== "video")
+            break;
+          this.currentTrack.info.width = readUnsignedInt(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.PixelHeight:
+        {
+          if (this.currentTrack?.info?.type !== "video")
+            break;
+          this.currentTrack.info.height = readUnsignedInt(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.DisplayWidth:
+        {
+          if (this.currentTrack?.info?.type !== "video")
+            break;
+          this.currentTrack.info.displayWidth = readUnsignedInt(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.DisplayHeight:
+        {
+          if (this.currentTrack?.info?.type !== "video")
+            break;
+          this.currentTrack.info.displayHeight = readUnsignedInt(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.DisplayUnit:
+        {
+          if (this.currentTrack?.info?.type !== "video")
+            break;
+          this.currentTrack.info.displayUnit = readUnsignedInt(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.AlphaMode:
+        {
+          if (this.currentTrack?.info?.type !== "video")
+            break;
+          this.currentTrack.info.alphaMode = readUnsignedInt(slice, size) === 1;
+        }
+        ;
+        break;
+      case EBMLId.Colour:
+        {
+          if (this.currentTrack?.info?.type !== "video")
+            break;
+          this.readContiguousElements(slice.slice(dataStartPos, size));
+        }
+        ;
+        break;
+      case EBMLId.MatrixCoefficients:
+        {
+          if (this.currentTrack?.info?.type !== "video")
+            break;
+          const matrixCoefficients = readUnsignedInt(slice, size);
+          const mapped = MATRIX_COEFFICIENTS_MAP_INVERSE[matrixCoefficients];
+          this.currentTrack.info.colorSpace.matrix = mapped;
+        }
+        ;
+        break;
+      case EBMLId.Range:
+        {
+          if (this.currentTrack?.info?.type !== "video")
+            break;
+          const range = readUnsignedInt(slice, size);
+          this.currentTrack.info.colorSpace.fullRange = range === 1 || range === 2 ? range === 2 : void 0;
+        }
+        ;
+        break;
+      case EBMLId.TransferCharacteristics:
+        {
+          if (this.currentTrack?.info?.type !== "video")
+            break;
+          const transferCharacteristics = readUnsignedInt(slice, size);
+          const mapped = TRANSFER_CHARACTERISTICS_MAP_INVERSE[transferCharacteristics];
+          this.currentTrack.info.colorSpace.transfer = mapped;
+        }
+        ;
+        break;
+      case EBMLId.Primaries:
+        {
+          if (this.currentTrack?.info?.type !== "video")
+            break;
+          const primaries = readUnsignedInt(slice, size);
+          const mapped = COLOR_PRIMARIES_MAP_INVERSE[primaries];
+          this.currentTrack.info.colorSpace.primaries = mapped;
+        }
+        ;
+        break;
+      case EBMLId.Projection:
+        {
+          if (this.currentTrack?.info?.type !== "video")
+            break;
+          this.readContiguousElements(slice.slice(dataStartPos, size));
+        }
+        ;
+        break;
+      // Yaw and pitch rotate the frame in 3D space about the vertical and horizontal axis respectively. When
+      // snapped to multiples of 90 degrees, that amounts to scaling each axis by the cosine, which models flips.
+      case EBMLId.ProjectionPoseYaw:
+        {
+          if (this.currentTrack?.info?.type !== "video")
+            break;
+          const yaw = readFloat(slice, size);
+          try {
+            const normalized = normalizeRotation(yaw);
+            this.currentTrack.info.horizontalScale = Math.round(Math.cos(normalized * DEG_TO_RAD));
+          } catch {
+          }
+        }
+        ;
+        break;
+      case EBMLId.ProjectionPosePitch:
+        {
+          if (this.currentTrack?.info?.type !== "video")
+            break;
+          const pitch = readFloat(slice, size);
+          try {
+            const normalized = normalizeRotation(pitch);
+            this.currentTrack.info.verticalScale = Math.round(Math.cos(normalized * DEG_TO_RAD));
+          } catch {
+          }
+        }
+        ;
+        break;
+      case EBMLId.ProjectionPoseRoll:
+        {
+          if (this.currentTrack?.info?.type !== "video")
+            break;
+          const rotation = readFloat(slice, size);
+          const flippedRotation = -rotation;
+          try {
+            this.currentTrack.info.rotation = normalizeRotation(flippedRotation);
+          } catch {
+          }
+        }
+        ;
+        break;
+      case EBMLId.Audio:
+        {
+          if (this.currentTrack?.info?.type !== "audio")
+            break;
+          this.readContiguousElements(slice.slice(dataStartPos, size));
+        }
+        ;
+        break;
+      case EBMLId.SamplingFrequency:
+        {
+          if (this.currentTrack?.info?.type !== "audio")
+            break;
+          const sampleRate = readFloat(slice, size);
+          if (!(sampleRate > 0) || !Number.isFinite(sampleRate)) {
+            throw new Error("Invalid SamplingFrequency element: must be a positive, finite number.");
+          }
+          this.currentTrack.info.sampleRate = sampleRate;
+        }
+        ;
+        break;
+      case EBMLId.Channels:
+        {
+          if (this.currentTrack?.info?.type !== "audio")
+            break;
+          const numberOfChannels = readUnsignedInt(slice, size);
+          if (numberOfChannels === 0) {
+            throw new Error("Invalid Channels element: must not be 0.");
+          }
+          this.currentTrack.info.numberOfChannels = numberOfChannels;
+        }
+        ;
+        break;
+      case EBMLId.BitDepth:
+        {
+          if (this.currentTrack?.info?.type !== "audio")
+            break;
+          this.currentTrack.info.bitDepth = readUnsignedInt(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.CuePoint:
+        {
+          if (!this.currentSegment)
+            break;
+          this.readContiguousElements(slice.slice(dataStartPos, size));
+          this.currentCueTime = null;
+        }
+        ;
+        break;
+      case EBMLId.CueTime:
+        {
+          this.currentCueTime = readUnsignedInt(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.CueTrackPositions:
+        {
+          if (this.currentCueTime === null || !this.currentSegment)
+            break;
+          const cuePoint = { time: this.currentCueTime, trackId: -1, clusterPosition: -1 };
+          this.currentSegment.cuePoints.push(cuePoint);
+          this.readContiguousElements(slice.slice(dataStartPos, size));
+          if (cuePoint.trackId === -1 || cuePoint.clusterPosition === -1) {
+            this.currentSegment.cuePoints.pop();
+          }
+        }
+        ;
+        break;
+      case EBMLId.CueTrack:
+        {
+          const lastCuePoint = this.currentSegment?.cuePoints[this.currentSegment.cuePoints.length - 1];
+          if (!lastCuePoint)
+            break;
+          lastCuePoint.trackId = readUnsignedInt(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.CueClusterPosition:
+        {
+          const lastCuePoint = this.currentSegment?.cuePoints[this.currentSegment.cuePoints.length - 1];
+          if (!lastCuePoint)
+            break;
+          assert(this.currentSegment);
+          lastCuePoint.clusterPosition = this.currentSegment.dataStartPos + readUnsignedInt(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.Timestamp:
+        {
+          if (!this.currentCluster)
+            break;
+          this.currentCluster.timestamp = readUnsignedInt(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.SimpleBlock:
+        {
+          if (!this.currentCluster)
+            break;
+          const blockSlice = slice.slice(dataStartPos, size);
+          const trackNumber = readVarInt(blockSlice);
+          if (trackNumber === null || blockSlice.remainingLength < 3)
+            break;
+          const trackData = this.getTrackDataInCluster(this.currentCluster, trackNumber);
+          if (!trackData)
+            break;
+          const relativeTimestamp = readI16Be(blockSlice);
+          const flags = readU8(blockSlice);
+          const lacing = flags >> 1 & 3;
+          let isKeyFrame = !!(flags & 128);
+          if (trackData.track.info?.type === "audio" && trackData.track.info.codec) {
+            isKeyFrame = true;
+          }
+          const blockData = readBytes(blockSlice, blockSlice.remainingLength);
+          const hasDecodingInstructions = trackData.track.decodingInstructions.length > 0;
+          trackData.blocks.push({
+            timestamp: relativeTimestamp,
+            // We'll add the cluster's timestamp to this later
+            duration: 0,
+            // Will set later
+            isKeyFrame,
+            data: blockData,
+            lacing,
+            decoded: !hasDecodingInstructions,
+            postProcessed: false,
+            mainAdditional: null
+          });
+        }
+        ;
+        break;
+      case EBMLId.BlockGroup:
+        {
+          if (!this.currentCluster)
+            break;
+          this.readContiguousElements(slice.slice(dataStartPos, size));
+          this.currentBlock = null;
+        }
+        ;
+        break;
+      case EBMLId.Block:
+        {
+          if (!this.currentCluster)
+            break;
+          const blockSlice = slice.slice(dataStartPos, size);
+          const trackNumber = readVarInt(blockSlice);
+          if (trackNumber === null || blockSlice.remainingLength < 3)
+            break;
+          const trackData = this.getTrackDataInCluster(this.currentCluster, trackNumber);
+          if (!trackData)
+            break;
+          const relativeTimestamp = readI16Be(blockSlice);
+          const flags = readU8(blockSlice);
+          const lacing = flags >> 1 & 3;
+          const blockData = readBytes(blockSlice, blockSlice.remainingLength);
+          const hasDecodingInstructions = trackData.track.decodingInstructions.length > 0;
+          this.currentBlock = {
+            timestamp: relativeTimestamp,
+            // We'll add the cluster's timestamp to this later
+            duration: 0,
+            // Will set later
+            isKeyFrame: true,
+            data: blockData,
+            lacing,
+            decoded: !hasDecodingInstructions,
+            postProcessed: false,
+            mainAdditional: null
+          };
+          trackData.blocks.push(this.currentBlock);
+        }
+        ;
+        break;
+      case EBMLId.BlockAdditions:
+        {
+          this.readContiguousElements(slice.slice(dataStartPos, size));
+        }
+        ;
+        break;
+      case EBMLId.BlockMore:
+        {
+          const block = this.currentBlock;
+          if (!block)
+            break;
+          const blockAdditional = {
+            addId: 1,
+            data: null
+          };
+          this.currentBlockAdditional = blockAdditional;
+          this.readContiguousElements(slice.slice(dataStartPos, size));
+          if (blockAdditional.data && blockAdditional.addId === 1) {
+            block.mainAdditional = blockAdditional.data;
+          }
+          this.currentBlockAdditional = null;
+        }
+        ;
+        break;
+      case EBMLId.BlockAdditional:
+        {
+          if (!this.currentBlockAdditional)
+            break;
+          this.currentBlockAdditional.data = readBytes(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.BlockAddID:
+        {
+          if (!this.currentBlockAdditional)
+            break;
+          this.currentBlockAdditional.addId = readUnsignedInt(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.BlockDuration:
+        {
+          if (!this.currentBlock)
+            break;
+          this.currentBlock.duration = readUnsignedInt(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.ReferenceBlock:
+        {
+          if (!this.currentBlock)
+            break;
+          this.currentBlock.isKeyFrame = false;
+        }
+        ;
+        break;
+      case EBMLId.Tag:
+        {
+          this.currentTagTargetIsMovie = true;
+          this.readContiguousElements(slice.slice(dataStartPos, size));
+        }
+        ;
+        break;
+      case EBMLId.Targets:
+        {
+          this.readContiguousElements(slice.slice(dataStartPos, size));
+        }
+        ;
+        break;
+      case EBMLId.TargetTypeValue:
+        {
+          const targetTypeValue = readUnsignedInt(slice, size);
+          if (targetTypeValue !== 50) {
+            this.currentTagTargetIsMovie = false;
+          }
+        }
+        ;
+        break;
+      case EBMLId.TagTrackUID:
+      case EBMLId.TagEditionUID:
+      case EBMLId.TagChapterUID:
+      case EBMLId.TagAttachmentUID:
+        {
+          this.currentTagTargetIsMovie = false;
+        }
+        ;
+        break;
+      case EBMLId.SimpleTag:
+        {
+          if (!this.currentTagTargetIsMovie)
+            break;
+          this.currentSimpleTagName = null;
+          this.readContiguousElements(slice.slice(dataStartPos, size));
+        }
+        ;
+        break;
+      case EBMLId.TagName:
+        {
+          this.currentSimpleTagName = readUnicodeString(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.TagString:
+        {
+          if (!this.currentSimpleTagName)
+            break;
+          const value = readUnicodeString(slice, size);
+          this.processTagValue(this.currentSimpleTagName, value);
+        }
+        ;
+        break;
+      case EBMLId.TagBinary:
+        {
+          if (!this.currentSimpleTagName)
+            break;
+          const value = readBytes(slice, size);
+          this.processTagValue(this.currentSimpleTagName, value);
+        }
+        ;
+        break;
+      case EBMLId.AttachedFile:
+        {
+          if (!this.currentSegment || this.currentAttachedFile)
+            break;
+          this.currentAttachedFile = {
+            fileUid: null,
+            fileName: null,
+            fileMediaType: null,
+            fileData: null,
+            fileDescription: null
+          };
+          this.readContiguousElements(slice.slice(dataStartPos, size));
+          const tags = this.currentSegment.metadataTags;
+          if (this.currentAttachedFile.fileUid && this.currentAttachedFile.fileData) {
+            tags.raw ??= {};
+            tags.raw[this.currentAttachedFile.fileUid.toString()] = new AttachedFile(this.currentAttachedFile.fileData, this.currentAttachedFile.fileMediaType ?? void 0, this.currentAttachedFile.fileName ?? void 0, this.currentAttachedFile.fileDescription ?? void 0);
+          }
+          if (this.currentAttachedFile.fileMediaType?.startsWith("image/") && this.currentAttachedFile.fileData) {
+            const fileName = this.currentAttachedFile.fileName;
+            let kind = "unknown";
+            if (fileName) {
+              const lowerName = fileName.toLowerCase();
+              if (lowerName.startsWith("cover.")) {
+                kind = "coverFront";
+              } else if (lowerName.startsWith("back.")) {
+                kind = "coverBack";
+              }
+            }
+            tags.images ??= [];
+            tags.images.push({
+              data: this.currentAttachedFile.fileData,
+              mimeType: this.currentAttachedFile.fileMediaType,
+              kind,
+              name: this.currentAttachedFile.fileName ?? void 0,
+              description: this.currentAttachedFile.fileDescription ?? void 0
+            });
+          }
+          this.currentAttachedFile = null;
+        }
+        ;
+        break;
+      case EBMLId.FileUID:
+        {
+          if (!this.currentAttachedFile)
+            break;
+          this.currentAttachedFile.fileUid = readUnsignedBigInt(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.FileName:
+        {
+          if (!this.currentAttachedFile)
+            break;
+          this.currentAttachedFile.fileName = readUnicodeString(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.FileMediaType:
+        {
+          if (!this.currentAttachedFile)
+            break;
+          this.currentAttachedFile.fileMediaType = readAsciiString(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.FileData:
+        {
+          if (!this.currentAttachedFile)
+            break;
+          this.currentAttachedFile.fileData = readBytes(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.FileDescription:
+        {
+          if (!this.currentAttachedFile)
+            break;
+          this.currentAttachedFile.fileDescription = readUnicodeString(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.ContentEncodings:
+        {
+          const track = this.currentTrack;
+          if (!track)
+            break;
+          this.readContiguousElements(slice.slice(dataStartPos, size));
+          track.decodingInstructions.sort((a, b) => b.order - a.order);
+        }
+        ;
+        break;
+      case EBMLId.ContentEncoding:
+        {
+          const track = this.currentTrack;
+          if (!track)
+            break;
+          const instruction = {
+            order: 0,
+            scope: ContentEncodingScope.Block,
+            data: null
+          };
+          this.currentDecodingInstruction = instruction;
+          this.readContiguousElements(slice.slice(dataStartPos, size));
+          if (instruction.data) {
+            track.decodingInstructions.push(instruction);
+          }
+          this.currentDecodingInstruction = null;
+        }
+        ;
+        break;
+      case EBMLId.ContentEncodingOrder:
+        {
+          if (!this.currentDecodingInstruction)
+            break;
+          this.currentDecodingInstruction.order = readUnsignedInt(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.ContentEncodingScope:
+        {
+          if (!this.currentDecodingInstruction)
+            break;
+          this.currentDecodingInstruction.scope = readUnsignedInt(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.ContentCompression:
+        {
+          if (!this.currentDecodingInstruction)
+            break;
+          this.currentDecodingInstruction.data = {
+            type: "decompress",
+            algorithm: ContentCompAlgo.Zlib,
+            settings: null
+          };
+          this.readContiguousElements(slice.slice(dataStartPos, size));
+        }
+        ;
+        break;
+      case EBMLId.ContentCompAlgo:
+        {
+          if (this.currentDecodingInstruction?.data?.type !== "decompress")
+            break;
+          this.currentDecodingInstruction.data.algorithm = readUnsignedInt(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.ContentCompSettings:
+        {
+          if (this.currentDecodingInstruction?.data?.type !== "decompress")
+            break;
+          this.currentDecodingInstruction.data.settings = readBytes(slice, size);
+        }
+        ;
+        break;
+      case EBMLId.ContentEncryption:
+        {
+          if (!this.currentDecodingInstruction)
+            break;
+          this.currentDecodingInstruction.data = {
+            type: "decrypt"
           };
         }
-      }
-      const stack = new Error("Decoding error").stack;
-      this.decoder = new VideoDecoder({
-        output: (frame) => {
-          try {
-            colorHandler(frame);
-          } catch (error) {
-            this.onError(error);
-          }
-        },
-        error: (error) => {
-          error.stack = stack;
-          this.onError(error);
-        }
-      });
-      this.decoder.addEventListener("dequeue", () => {
-        this.onDequeue?.();
-      });
-      this.decoder.configure(this.decoderConfig);
+        ;
+        break;
     }
+    slice.filePos = dataStartPos + size;
+    return true;
   }
-  getDecodeQueueSize() {
-    if (this.customDecoder) {
-      return this.customDecoderQueueSize;
-    } else {
-      assert(this.decoder);
-      return Math.max(this.decoder.decodeQueueSize, this.alphaDecoder?.decodeQueueSize ?? 0);
-    }
-  }
-  decode(packet) {
-    if (this.codec === "hevc" && this.currentPacketIndex > 0 && !this.raslSkipped) {
-      if (this.hasHevcRaslPicture(packet.data)) {
-        return;
-      }
-      this.raslSkipped = true;
-    }
-    if (this.customDecoder) {
-      this.customDecoderQueueSize++;
-      void this.customDecoderCallSerializer.call(() => this.customDecoder.decode(packet)).catch((error) => this.onError(error)).finally(() => {
-        this.customDecoderQueueSize--;
-        this.onDequeue?.();
-      });
-    } else {
-      assert(this.decoder);
-      if (!isWebKit()) {
-        insertSorted(this.inputTimestamps, packet.timestamp, (x) => x);
-      }
-      if (isChromium() && this.currentPacketIndex === 0) {
-        if (this.codec === "avc") {
-          const filteredNalUnits = [];
-          let hasFrameData = false;
-          for (const loc of iterateAvcNalUnits(packet.data, this.decoderConfig)) {
-            const type = extractNalUnitTypeForAvc(packet.data[loc.offset]);
-            hasFrameData ||= type >= 1 && type <= 5;
-            if (type === AvcNalUnitType.AUD) {
-              if (hasFrameData) {
+  decodeBlockData(track, rawData) {
+    assert(track.decodingInstructions.length > 0);
+    let currentData = rawData;
+    for (const instruction of track.decodingInstructions) {
+      assert(instruction.data);
+      switch (instruction.data.type) {
+        case "decompress":
+          {
+            switch (instruction.data.algorithm) {
+              case ContentCompAlgo.HeaderStripping:
+                {
+                  if (instruction.data.settings && instruction.data.settings.length > 0) {
+                    const prefix = instruction.data.settings;
+                    const newData = new Uint8Array(prefix.length + currentData.length);
+                    newData.set(prefix, 0);
+                    newData.set(currentData, prefix.length);
+                    currentData = newData;
+                  }
+                }
+                ;
                 break;
-              } else {
-                filteredNalUnits.length = 0;
-              }
-            }
-            if (!(type >= 20 && type <= 31)) {
-              filteredNalUnits.push(packet.data.subarray(loc.offset, loc.offset + loc.length));
+              default:
+                {
+                }
+                ;
             }
           }
-          if (!this.decoderConfig.description) {
-            for (let i = 0; i < filteredNalUnits.length; i++) {
-              const nalUnit = filteredNalUnits[i];
-              if (extractNalUnitTypeForAvc(nalUnit[0]) !== AvcNalUnitType.SPS) {
-                continue;
-              }
-              const sps = parseAvcSps(nalUnit);
-              if (sps && sps.maxDecFrameBuffering !== 0 && sps.bitstreamRestrictionFlag !== 1) {
-                filteredNalUnits[i] = addAvcBitstreamRestriction(sps);
-              }
-              break;
-            }
+          ;
+          break;
+        default:
+          {
           }
-          const newData = concatAvcNalUnits(filteredNalUnits, this.decoderConfig);
-          packet = new EncodedPacket(newData, packet.type, packet.timestamp, packet.duration);
-        } else if (this.codec === "hevc") {
-          const sanitizedData = sanitizeHevcPacketForChromium(packet.data, this.decoderConfig);
-          if (sanitizedData) {
-            packet = new EncodedPacket(sanitizedData, packet.type, packet.timestamp, packet.duration);
-          }
-        }
+          ;
       }
-      this.decoder.decode(packet.toEncodedVideoChunk());
-      this.decodeAlphaData(packet);
     }
-    this.currentPacketIndex++;
+    return currentData;
   }
-  decodeAlphaData(packet) {
-    if (!packet.sideData.alpha) {
-      this.pushNullAlphaFrame();
+  processTagValue(name, value) {
+    if (!this.currentSegment?.metadataTags)
       return;
-    }
-    if (!this.merger) {
-      this.merger = new ColorAlphaMerger();
-    }
-    if (!this.alphaDecoder) {
-      const alphaHandler = (frame) => {
-        if (this.colorQueue.length > 0) {
-          const colorFrame = this.colorQueue.shift();
-          assert(colorFrame !== void 0);
-          void this.mergeAlpha(colorFrame, frame);
-        } else {
-          this.alphaQueue.push(frame);
-        }
-        this.decodedAlphaChunkCount++;
-        while (this.nullAlphaFrameQueue.length > 0 && this.nullAlphaFrameQueue[0] === this.decodedAlphaChunkCount) {
-          this.nullAlphaFrameQueue.shift();
-          if (this.colorQueue.length > 0) {
-            const colorFrame = this.colorQueue.shift();
-            assert(colorFrame !== void 0);
-            void this.mergeAlpha(colorFrame, null);
-          } else {
-            this.alphaQueue.push(null);
+    const metadataTags = this.currentSegment.metadataTags;
+    metadataTags.raw ??= {};
+    metadataTags.raw[name] ??= value;
+    if (typeof value === "string") {
+      switch (name.toLowerCase()) {
+        case "title":
+          {
+            metadataTags.title ??= value;
           }
-        }
-        this.alphaDecoderQueueSize--;
-      };
-      const stack = new Error("Decoding error").stack;
-      this.alphaDecoder = new VideoDecoder({
-        output: (frame) => {
-          try {
-            alphaHandler(frame);
-          } catch (error) {
-            this.onError(error);
+          ;
+          break;
+        case "description":
+          {
+            metadataTags.description ??= value;
           }
-        },
-        error: (error) => {
-          error.stack = stack;
-          this.onError(error);
-        }
-      });
-      this.alphaDecoder.addEventListener("dequeue", () => {
-        this.onDequeue?.();
-      });
-      this.alphaDecoder.configure({
-        ...this.decoderConfig,
-        // Alpha is always full range, regardless of what the color track says. The decoder only honors the
-        // override if all fields are set tho.
-        colorSpace: {
-          fullRange: true,
-          // These fields are irrelevant:
-          matrix: "bt709",
-          primaries: "bt709",
-          transfer: "bt709"
-        }
-      });
-    }
-    const type = determineVideoPacketType(this.codec, this.decoderConfig, packet.sideData.alpha);
-    if (!this.alphaHadKeyframe) {
-      this.alphaHadKeyframe = type === "key";
-    }
-    if (this.alphaHadKeyframe) {
-      if (this.codec === "hevc" && this.currentAlphaPacketIndex > 0 && !this.alphaRaslSkipped) {
-        if (this.hasHevcRaslPicture(packet.sideData.alpha)) {
-          this.pushNullAlphaFrame();
-          return;
-        }
-        this.alphaRaslSkipped = true;
-      }
-      this.currentAlphaPacketIndex++;
-      this.alphaDecoder.decode(packet.alphaToEncodedVideoChunk(type ?? packet.type));
-      this.alphaDecoderQueueSize++;
-    } else {
-      this.pushNullAlphaFrame();
-    }
-  }
-  pushNullAlphaFrame() {
-    if (this.alphaDecoderQueueSize === 0) {
-      this.alphaQueue.push(null);
-    } else {
-      this.nullAlphaFrameQueue.push(this.decodedAlphaChunkCount + this.alphaDecoderQueueSize);
-    }
-  }
-  /**
-   * If we're using HEVC, we need to make sure to skip any RASL slices that follow a non-IDR key frame such as
-   * CRA_NUT. This is because RASL slices cannot be decoded without data before the CRA_NUT. Browsers behave
-   * differently here: Chromium drops the packets, Safari throws a decoder error. Either way, it's not good
-   * and causes bugs upstream. So, let's take the dropping into our own hands.
-   */
-  hasHevcRaslPicture(packetData) {
-    for (const loc of iterateHevcNalUnits(packetData, this.decoderConfig)) {
-      const type = extractNalUnitTypeForHevc(packetData[loc.offset]);
-      if (type === HevcNalUnitType.RASL_N || type === HevcNalUnitType.RASL_R) {
-        return true;
-      }
-    }
-    return false;
-  }
-  /** Handler for the WebCodecs VideoDecoder for ironing out browser differences. */
-  sampleHandler(sample) {
-    if (isWebKit()) {
-      if (this.sampleQueue.length > 0 && sample.timestamp >= last(this.sampleQueue).timestamp) {
-        for (const sample2 of this.sampleQueue) {
-          this.finalizeAndEmitSample(sample2);
-        }
-        this.sampleQueue.length = 0;
-      }
-      insertSorted(this.sampleQueue, sample, (x) => x.timestamp);
-    } else {
-      const timestamp = this.inputTimestamps.shift();
-      assert(timestamp !== void 0);
-      sample.setTimestamp(timestamp);
-      this.finalizeAndEmitSample(sample);
-    }
-  }
-  finalizeAndEmitSample(sample) {
-    sample.setTimestamp(Math.round(sample.timestamp * this.timeResolution) / this.timeResolution);
-    sample.setDuration(Math.round(sample.duration * this.timeResolution) / this.timeResolution);
-    sample.setRotation(this.rotation);
-    sample.setFlip(this.flip);
-    this.onSample(sample);
-  }
-  async mergeAlpha(color, alpha) {
-    const resolver = promiseWithResolvers();
-    this.mergeAlphaPromises.push(resolver.promise);
-    const result = { sample: null };
-    this.finalSamples.push(result);
-    try {
-      if (!alpha) {
-        result.sample = new VideoSample(color);
-      } else {
-        assert(this.merger);
-        const finalFrame = await this.merger.merge(color, alpha);
-        result.sample = new VideoSample(finalFrame);
-      }
-      while (this.finalSamples.length > 0 && this.finalSamples[0].sample !== null) {
-        const next = this.finalSamples.shift();
-        this.sampleHandler(next.sample);
-      }
-    } catch (error) {
-      removeItem(this.finalSamples, result);
-      this.onError(error);
-    } finally {
-      removeItem(this.mergeAlphaPromises, resolver.promise);
-      resolver.resolve();
-    }
-  }
-  async flush() {
-    if (this.customDecoder) {
-      await this.customDecoderCallSerializer.call(() => this.customDecoder.flush());
-    } else {
-      assert(this.decoder);
-      await Promise.all([
-        this.decoder.flush(),
-        this.alphaDecoder?.flush()
-      ]);
-      await Promise.all(this.mergeAlphaPromises);
-      this.colorQueue.forEach((x) => x.close());
-      this.colorQueue.length = 0;
-      this.alphaQueue.forEach((x) => x?.close());
-      this.alphaQueue.length = 0;
-      this.alphaHadKeyframe = false;
-      this.decodedAlphaChunkCount = 0;
-      this.alphaDecoderQueueSize = 0;
-      this.nullAlphaFrameQueue.length = 0;
-      this.currentAlphaPacketIndex = 0;
-      this.alphaRaslSkipped = false;
+          ;
+          break;
+        case "artist":
+          {
+            metadataTags.artist ??= value;
+          }
+          ;
+          break;
+        case "album":
+          {
+            metadataTags.album ??= value;
+          }
+          ;
+          break;
+        case "album_artist":
+          {
+            metadataTags.albumArtist ??= value;
+          }
+          ;
+          break;
+        case "genre":
+          {
+            metadataTags.genre ??= value;
+          }
+          ;
+          break;
+        case "bpm":
+          {
+            const bpm = Number.parseInt(value, 10);
+            if (Number.isInteger(bpm) && bpm > 0) {
+              metadataTags.beatsPerMinute ??= bpm;
+            }
+          }
+          ;
+          break;
+        case "comment":
+          {
+            metadataTags.comment ??= value;
+          }
+          ;
+          break;
+        case "lyrics":
+          {
+            metadataTags.lyrics ??= value;
+          }
+          ;
+          break;
+        case "date":
+          {
+            const date = new Date(value);
+            if (!Number.isNaN(date.getTime())) {
+              metadataTags.date ??= date;
+            }
+          }
+          ;
+          break;
+        case "track_number":
+        case "part_number":
+          {
+            const parts =çßxïÆòµë(š+myÐped = false;
     }
     if (isWebKit()) {
       for (const sample of this.sampleQueue) {
@@ -14795,6 +12769,7 @@ var getBestGuessFrameRate = (frameRate) => {
 // node_modules/mediabunny/dist/modules/src/input.js
 polyfillSymbolDispose();
 var DEFAULT_SOURCE_CACHE_GROUP = 1;
+var ENCRYPTION_KEY_CACHE_GROUP = 2;
 var Input = class _Input extends EventEmitter {
   /** True if the input has been disposed. */
   get disposed() {
@@ -15302,6 +13277,12 @@ var readU8 = (slice) => {
   checkIsInRange(slice, 1);
   return slice.view.getUint8(slice.bufferPos++);
 };
+var readU16 = (slice, littleEndian) => {
+  checkIsInRange(slice, 2);
+  const value = slice.view.getUint16(slice.bufferPos, littleEndian);
+  slice.bufferPos += 2;
+  return value;
+};
 var readU16Be = (slice) => {
   checkIsInRange(slice, 2);
   const value = slice.view.getUint16(slice.bufferPos, false);
@@ -15320,9 +13301,21 @@ var readI16Be = (slice) => {
   slice.bufferPos += 2;
   return value;
 };
+var readU32 = (slice, littleEndian) => {
+  checkIsInRange(slice, 4);
+  const value = slice.view.getUint32(slice.bufferPos, littleEndian);
+  slice.bufferPos += 4;
+  return value;
+};
 var readU32Be = (slice) => {
   checkIsInRange(slice, 4);
   const value = slice.view.getUint32(slice.bufferPos, false);
+  slice.bufferPos += 4;
+  return value;
+};
+var readU32Le = (slice) => {
+  checkIsInRange(slice, 4);
+  const value = slice.view.getUint32(slice.bufferPos, true);
   slice.bufferPos += 4;
   return value;
 };
@@ -15331,6 +13324,24 @@ var readI32Be = (slice) => {
   const value = slice.view.getInt32(slice.bufferPos, false);
   slice.bufferPos += 4;
   return value;
+};
+var readI32Le = (slice) => {
+  checkIsInRange(slice, 4);
+  const value = slice.view.getInt32(slice.bufferPos, true);
+  slice.bufferPos += 4;
+  return value;
+};
+var readU64 = (slice, littleEndian) => {
+  let low;
+  let high;
+  if (littleEndian) {
+    low = readU32(slice, true);
+    high = readU32(slice, true);
+  } else {
+    high = readU32(slice, false);
+    low = readU32(slice, false);
+  }
+  return high * 4294967296 + low;
 };
 var readU64Be = (slice) => {
   const high = readU32Be(slice);
@@ -15341,6 +13352,17 @@ var readI64Be = (slice) => {
   const high = readI32Be(slice);
   const low = readU32Be(slice);
   return high * 4294967296 + low;
+};
+var readI64Le = (slice) => {
+  const low = readU32Le(slice);
+  const high = readI32Le(slice);
+  return high * 4294967296 + low;
+};
+var readF32Be = (slice) => {
+  checkIsInRange(slice, 4);
+  const value = slice.view.getFloat32(slice.bufferPos, false);
+  slice.bufferPos += 4;
+  return value;
 };
 var readF64Be = (slice) => {
   checkIsInRange(slice, 8);
@@ -15355,6 +13377,732 @@ var readAscii = (slice, length) => {
     str += String.fromCharCode(slice.bytes[slice.bufferPos++]);
   }
   return str;
+};
+var readAllLines = (slice, length, options) => {
+  const text = textDecoder.decode(readBytes(slice, length));
+  const lines = text.split("\n").map((x) => x.trim()).filter((x) => x.length > 0 && !options?.ignore?.(x));
+  return lines;
+};
+
+// node_modules/mediabunny/dist/modules/src/id3.js
+var Id3V2HeaderFlags;
+(function(Id3V2HeaderFlags2) {
+  Id3V2HeaderFlags2[Id3V2HeaderFlags2["Unsynchronisation"] = 128] = "Unsynchronisation";
+  Id3V2HeaderFlags2[Id3V2HeaderFlags2["ExtendedHeader"] = 64] = "ExtendedHeader";
+  Id3V2HeaderFlags2[Id3V2HeaderFlags2["ExperimentalIndicator"] = 32] = "ExperimentalIndicator";
+  Id3V2HeaderFlags2[Id3V2HeaderFlags2["Footer"] = 16] = "Footer";
+})(Id3V2HeaderFlags || (Id3V2HeaderFlags = {}));
+var Id3V2TextEncoding;
+(function(Id3V2TextEncoding2) {
+  Id3V2TextEncoding2[Id3V2TextEncoding2["ISO_8859_1"] = 0] = "ISO_8859_1";
+  Id3V2TextEncoding2[Id3V2TextEncoding2["UTF_16_WITH_BOM"] = 1] = "UTF_16_WITH_BOM";
+  Id3V2TextEncoding2[Id3V2TextEncoding2["UTF_16_BE_NO_BOM"] = 2] = "UTF_16_BE_NO_BOM";
+  Id3V2TextEncoding2[Id3V2TextEncoding2["UTF_8"] = 3] = "UTF_8";
+})(Id3V2TextEncoding || (Id3V2TextEncoding = {}));
+var ID3_V1_TAG_SIZE = 128;
+var ID3_V2_HEADER_SIZE = 10;
+var ID3_V1_GENRES = [
+  "Blues",
+  "Classic rock",
+  "Country",
+  "Dance",
+  "Disco",
+  "Funk",
+  "Grunge",
+  "Hip-hop",
+  "Jazz",
+  "Metal",
+  "New age",
+  "Oldies",
+  "Other",
+  "Pop",
+  "Rhythm and blues",
+  "Rap",
+  "Reggae",
+  "Rock",
+  "Techno",
+  "Industrial",
+  "Alternative",
+  "Ska",
+  "Death metal",
+  "Pranks",
+  "Soundtrack",
+  "Euro-techno",
+  "Ambient",
+  "Trip-hop",
+  "Vocal",
+  "Jazz & funk",
+  "Fusion",
+  "Trance",
+  "Classical",
+  "Instrumental",
+  "Acid",
+  "House",
+  "Game",
+  "Sound clip",
+  "Gospel",
+  "Noise",
+  "Alternative rock",
+  "Bass",
+  "Soul",
+  "Punk",
+  "Space",
+  "Meditative",
+  "Instrumental pop",
+  "Instrumental rock",
+  "Ethnic",
+  "Gothic",
+  "Darkwave",
+  "Techno-industrial",
+  "Electronic",
+  "Pop-folk",
+  "Eurodance",
+  "Dream",
+  "Southern rock",
+  "Comedy",
+  "Cult",
+  "Gangsta",
+  "Top 40",
+  "Christian rap",
+  "Pop/funk",
+  "Jungle music",
+  "Native US",
+  "Cabaret",
+  "New wave",
+  "Psychedelic",
+  "Rave",
+  "Showtunes",
+  "Trailer",
+  "Lo-fi",
+  "Tribal",
+  "Acid punk",
+  "Acid jazz",
+  "Polka",
+  "Retro",
+  "Musical",
+  "Rock 'n' roll",
+  "Hard rock",
+  "Folk",
+  "Folk rock",
+  "National folk",
+  "Swing",
+  "Fast fusion",
+  "Bebop",
+  "Latin",
+  "Revival",
+  "Celtic",
+  "Bluegrass",
+  "Avantgarde",
+  "Gothic rock",
+  "Progressive rock",
+  "Psychedelic rock",
+  "Symphonic rock",
+  "Slow rock",
+  "Big band",
+  "Chorus",
+  "Easy listening",
+  "Acoustic",
+  "Humour",
+  "Speech",
+  "Chanson",
+  "Opera",
+  "Chamber music",
+  "Sonata",
+  "Symphony",
+  "Booty bass",
+  "Primus",
+  "Porn groove",
+  "Satire",
+  "Slow jam",
+  "Club",
+  "Tango",
+  "Samba",
+  "Folklore",
+  "Ballad",
+  "Power ballad",
+  "Rhythmic Soul",
+  "Freestyle",
+  "Duet",
+  "Punk rock",
+  "Drum solo",
+  "A cappella",
+  "Euro-house",
+  "Dance hall",
+  "Goa music",
+  "Drum & bass",
+  "Club-house",
+  "Hardcore techno",
+  "Terror",
+  "Indie",
+  "Britpop",
+  "Negerpunk",
+  "Polsk punk",
+  "Beat",
+  "Christian gangsta rap",
+  "Heavy metal",
+  "Black metal",
+  "Crossover",
+  "Contemporary Christian",
+  "Christian rock",
+  "Merengue",
+  "Salsa",
+  "Thrash metal",
+  "Anime",
+  "Jpop",
+  "Synthpop",
+  "Christmas",
+  "Art rock",
+  "Baroque",
+  "Bhangra",
+  "Big beat",
+  "Breakbeat",
+  "Chillout",
+  "Downtempo",
+  "Dub",
+  "EBM",
+  "Eclectic",
+  "Electro",
+  "Electroclash",
+  "Emo",
+  "Experimental",
+  "Garage",
+  "Global",
+  "IDM",
+  "Illbient",
+  "Industro-Goth",
+  "Jam Band",
+  "Krautrock",
+  "Leftfield",
+  "Lounge",
+  "Math rock",
+  "New romantic",
+  "Nu-breakz",
+  "Post-punk",
+  "Post-rock",
+  "Psytrance",
+  "Shoegaze",
+  "Space rock",
+  "Trop rock",
+  "World music",
+  "Neoclassical",
+  "Audiobook",
+  "Audio theatre",
+  "Neue Deutsche Welle",
+  "Podcast",
+  "Indie rock",
+  "G-Funk",
+  "Dubstep",
+  "Garage rock",
+  "Psybient"
+];
+var parseId3V1Tag = (slice, tags) => {
+  const startPos = slice.filePos;
+  tags.raw ??= {};
+  tags.raw["TAG"] ??= readBytes(slice, ID3_V1_TAG_SIZE - 3);
+  slice.filePos = startPos;
+  const title = readId3V1String(slice, 30);
+  if (title)
+    tags.title ??= title;
+  const artist = readId3V1String(slice, 30);
+  if (artist)
+    tags.artist ??= artist;
+  const album = readId3V1String(slice, 30);
+  if (album)
+    tags.album ??= album;
+  const yearText = readId3V1String(slice, 4);
+  const year = Number.parseInt(yearText, 10);
+  if (Number.isInteger(year) && year > 0) {
+    tags.date ??= new Date(String(year));
+  }
+  const commentBytes = readBytes(slice, 30);
+  let comment;
+  if (commentBytes[28] === 0 && commentBytes[29] !== 0) {
+    const trackNum = commentBytes[29];
+    if (trackNum > 0) {
+      tags.trackNumber ??= trackNum;
+    }
+    slice.skip(-30);
+    comment = readId3V1String(slice, 28);
+    slice.skip(2);
+  } else {
+    slice.skip(-30);
+    comment = readId3V1String(slice, 30);
+  }
+  if (comment)
+    tags.comment ??= comment;
+  const genreIndex = readU8(slice);
+  if (genreIndex < ID3_V1_GENRES.length) {
+    tags.genre ??= ID3_V1_GENRES[genreIndex];
+  }
+};
+var readId3V1String = (slice, length) => {
+  const bytes2 = readBytes(slice, length);
+  const endIndex = coalesceIndex(bytes2.indexOf(0), bytes2.length);
+  const relevantBytes = bytes2.subarray(0, endIndex);
+  let str = "";
+  for (let i = 0; i < relevantBytes.length; i++) {
+    str += String.fromCharCode(relevantBytes[i]);
+  }
+  return str.trimEnd();
+};
+var readId3V2Header = (slice) => {
+  const startPos = slice.filePos;
+  const tag = readAscii(slice, 3);
+  const majorVersion = readU8(slice);
+  const revision = readU8(slice);
+  const flags = readU8(slice);
+  const sizeRaw = readU32Be(slice);
+  if (tag !== "ID3" || majorVersion === 255 || revision === 255 || (sizeRaw & 2155905152) !== 0) {
+    slice.filePos = startPos;
+    return null;
+  }
+  let size = decodeSynchsafe(sizeRaw);
+  if (flags & Id3V2HeaderFlags.Footer) {
+    size += ID3_V2_HEADER_SIZE;
+  }
+  return { majorVersion, revision, flags, size };
+};
+var parseId3V2Tag = (slice, header, tags) => {
+  if (![2, 3, 4].includes(header.majorVersion)) {
+    Logging._warn(`Unsupported ID3v2 major version: ${header.majorVersion}`);
+    return;
+  }
+  const dataSize = header.flags & Id3V2HeaderFlags.Footer ? header.size - ID3_V2_HEADER_SIZE : header.size;
+  const bytes2 = readBytes(slice, dataSize);
+  const reader = new Id3V2Reader(header, bytes2);
+  if (header.flags & Id3V2HeaderFlags.Unsynchronisation && header.majorVersion === 3) {
+    reader.ununsynchronizeAll();
+  }
+  if (header.flags & Id3V2HeaderFlags.ExtendedHeader) {
+    if (reader.bytes.length < 4) {
+      return;
+    }
+    const extendedHeaderSize = reader.readU32();
+    if (header.majorVersion === 3) {
+      reader.pos += extendedHeaderSize;
+    } else {
+      reader.pos += extendedHeaderSize - 4;
+    }
+  }
+  while (reader.pos <= reader.bytes.length - reader.frameHeaderSize()) {
+    const frame = reader.readId3V2Frame();
+    if (!frame) {
+      break;
+    }
+    const frameStartPos = reader.pos;
+    const nextFramePos = Math.min(reader.pos + frame.size, reader.bytes.length);
+    let frameEndPos = nextFramePos;
+    let frameEncrypted = false;
+    let frameCompressed = false;
+    let frameUnsynchronized = false;
+    if (header.majorVersion === 3) {
+      frameEncrypted = !!(frame.flags & 1 << 6);
+      frameCompressed = !!(frame.flags & 1 << 7);
+    } else if (header.majorVersion === 4) {
+      frameEncrypted = !!(frame.flags & 1 << 2);
+      frameCompressed = !!(frame.flags & 1 << 3);
+      frameUnsynchronized = !!(frame.flags & 1 << 1) || !!(header.flags & Id3V2HeaderFlags.Unsynchronisation);
+    }
+    if (frameEncrypted) {
+      Logging._warn(`Skipping encrypted ID3v2 frame ${frame.id}`);
+      reader.pos = nextFramePos;
+      continue;
+    }
+    if (frameCompressed) {
+      Logging._warn(`Skipping compressed ID3v2 frame ${frame.id}`);
+      reader.pos = nextFramePos;
+      continue;
+    }
+    if (frameUnsynchronized) {
+      frameEndPos = reader.ununsynchronizeRegion(reader.pos, frameEndPos);
+    }
+    const ensureFrameHasBytes = (byteCount) => {
+      if (frameEndPos - reader.pos < byteCount) {
+        throw new Error(`Invalid ID3v2 ${frame.id} frame: too short.`);
+      }
+    };
+    tags.raw ??= {};
+    if (frame.id === "TXXX") {
+      const txxx = tags.raw["TXXX"] ??= {};
+      ensureFrameHasBytes(1);
+      const encoding = reader.readId3V2TextEncoding();
+      const description = reader.readId3V2Text(encoding, frameEndPos);
+      const value = reader.readId3V2Text(encoding, frameEndPos);
+      txxx[description] ??= value;
+    } else if (frame.id[0] === "T") {
+      tags.raw[frame.id] ??= reader.readId3V2EncodingAndText(frameEndPos);
+    } else {
+      tags.raw[frame.id] ??= reader.readBytes(frameEndPos - reader.pos);
+    }
+    reader.pos = frameStartPos;
+    switch (frame.id) {
+      case "TIT2":
+      case "TT2":
+        {
+          tags.title ??= reader.readId3V2EncodingAndText(frameEndPos);
+        }
+        ;
+        break;
+      case "TIT3":
+      case "TT3":
+        {
+          tags.description ??= reader.readId3V2EncodingAndText(frameEndPos);
+        }
+        ;
+        break;
+      case "TPE1":
+      case "TP1":
+        {
+          tags.artist ??= reader.readId3V2EncodingAndText(frameEndPos);
+        }
+        ;
+        break;
+      case "TALB":
+      case "TAL":
+        {
+          tags.album ??= reader.readId3V2EncodingAndText(frameEndPos);
+        }
+        ;
+        break;
+      case "TPE2":
+      case "TP2":
+        {
+          tags.albumArtist ??= reader.readId3V2EncodingAndText(frameEndPos);
+        }
+        ;
+        break;
+      case "TRCK":
+      case "TRK":
+        {
+          const trackText = reader.readId3V2EncodingAndText(frameEndPos);
+          const parts = trackText.split("/");
+          const trackNum = Number.parseInt(parts[0], 10);
+          const tracksTotal = parts[1] && Number.parseInt(parts[1], 10);
+          if (Number.isInteger(trackNum) && trackNum > 0) {
+            tags.trackNumber ??= trackNum;
+          }
+          if (tracksTotal && Number.isInteger(tracksTotal) && tracksTotal > 0) {
+            tags.tracksTotal ??= tracksTotal;
+          }
+        }
+        ;
+        break;
+      case "TPOS":
+      case "TPA":
+        {
+          const discText = reader.readId3V2EncodingAndText(frameEndPos);
+          const parts = discText.split("/");
+          const discNum = Number.parseInt(parts[0], 10);
+          const discsTotal = parts[1] && Number.parseInt(parts[1], 10);
+          if (Number.isInteger(discNum) && discNum > 0) {
+            tags.discNumber ??= discNum;
+          }
+          if (discsTotal && Number.isInteger(discsTotal) && discsTotal > 0) {
+            tags.discsTotal ??= discsTotal;
+          }
+        }
+        ;
+        break;
+      case "TCON":
+      case "TCO":
+        {
+          const genreText = reader.readId3V2EncodingAndText(frameEndPos);
+          let match = /^\((\d+)\)/.exec(genreText);
+          if (match) {
+            const genreNumber = Number.parseInt(match[1]);
+            if (ID3_V1_GENRES[genreNumber] !== void 0) {
+              tags.genre ??= ID3_V1_GENRES[genreNumber];
+              break;
+            }
+          }
+          match = /^\d+$/.exec(genreText);
+          if (match) {
+            const genreNumber = Number.parseInt(match[0]);
+            if (ID3_V1_GENRES[genreNumber] !== void 0) {
+              tags.genre ??= ID3_V1_GENRES[genreNumber];
+              break;
+            }
+          }
+          tags.genre ??= genreText;
+        }
+        ;
+        break;
+      case "TDRC":
+      case "TDAT":
+        {
+          const dateText = reader.readId3V2EncodingAndText(frameEndPos);
+          const date = new Date(dateText);
+          if (!Number.isNaN(date.getTime())) {
+            tags.date ??= date;
+          }
+        }
+        ;
+        break;
+      case "TYER":
+      case "TYE":
+        {
+          const yearText = reader.readId3V2EncodingAndText(frameEndPos);
+          const year = Number.parseInt(yearText, 10);
+          if (Number.isInteger(year)) {
+            tags.date ??= new Date(String(year));
+          }
+        }
+        ;
+        break;
+      case "TBPM":
+      case "TBP":
+        {
+          const bpmText = reader.readId3V2EncodingAndText(frameEndPos);
+          const bpm = Number.parseInt(bpmText, 10);
+          if (Number.isInteger(bpm)) {
+            tags.beatsPerMinute ??= bpm;
+          }
+        }
+        ;
+        break;
+      case "USLT":
+      case "ULT":
+        {
+          ensureFrameHasBytes(4);
+          const encoding = reader.readU8();
+          reader.pos += 3;
+          reader.readId3V2Text(encoding, frameEndPos);
+          tags.lyrics ??= reader.readId3V2Text(encoding, frameEndPos);
+        }
+        ;
+        break;
+      case "COMM":
+      case "COM":
+        {
+          ensureFrameHasBytes(4);
+          const encoding = reader.readU8();
+          reader.pos += 3;
+          reader.readId3V2Text(encoding, frameEndPos);
+          tags.comment ??= reader.readId3V2Text(encoding, frameEndPos);
+        }
+        ;
+        break;
+      case "APIC":
+      case "PIC":
+        {
+          ensureFrameHasBytes(1);
+          const encoding = reader.readId3V2TextEncoding();
+          let mimeType;
+          if (header.majorVersion === 2) {
+            ensureFrameHasBytes(3);
+            const imageFormat = reader.readAscii(3);
+            mimeType = imageFormat === "PNG" ? "image/png" : imageFormat === "JPG" ? "image/jpeg" : "image/*";
+          } else {
+            mimeType = reader.readId3V2Text(encoding, frameEndPos);
+          }
+          ensureFrameHasBytes(1);
+          const pictureType = reader.readU8();
+          const description = reader.readId3V2Text(encoding, frameEndPos).trimEnd();
+          const imageDataSize = frameEndPos - reader.pos;
+          if (imageDataSize >= 0) {
+            const imageData = reader.readBytes(imageDataSize);
+            if (!tags.images)
+              tags.images = [];
+            tags.images.push({
+              data: imageData,
+              mimeType,
+              kind: pictureType === 3 ? "coverFront" : pictureType === 4 ? "coverBack" : "unknown",
+              description
+            });
+          }
+        }
+        ;
+        break;
+      default:
+        {
+          reader.pos += frame.size;
+        }
+        ;
+        break;
+    }
+    reader.pos = nextFramePos;
+  }
+};
+var Id3V2Reader = class {
+  constructor(header, bytes2) {
+    this.header = header;
+    this.bytes = bytes2;
+    this.pos = 0;
+    this.ownsBytes = false;
+    this.view = new DataView(bytes2.buffer, bytes2.byteOffset, bytes2.byteLength);
+  }
+  frameHeaderSize() {
+    return this.header.majorVersion === 2 ? 6 : 10;
+  }
+  ununsynchronizeAll() {
+    const newBytes = [];
+    for (let i = 0; i < this.bytes.length; i++) {
+      const value1 = this.bytes[i];
+      newBytes.push(value1);
+      if (value1 === 255 && i !== this.bytes.length - 1) {
+        const value2 = this.bytes[i];
+        if (value2 === 0) {
+          i++;
+        }
+      }
+    }
+    this.bytes = new Uint8Array(newBytes);
+    this.view = new DataView(this.bytes.buffer);
+  }
+  ununsynchronizeRegion(start, end) {
+    if (!this.ownsBytes) {
+      this.bytes = this.bytes.slice();
+      this.view = toDataView(this.bytes);
+      this.ownsBytes = true;
+    }
+    let writePos = start;
+    for (let i = start; i < end; i++) {
+      const value1 = this.bytes[i];
+      this.bytes[writePos++] = value1;
+      if (value1 === 255 && i !== end - 1) {
+        const value2 = this.bytes[i + 1];
+        if (value2 === 0) {
+          i++;
+        }
+      }
+    }
+    return writePos;
+  }
+  readBytes(length) {
+    const slice = this.bytes.subarray(this.pos, this.pos + length);
+    this.pos += length;
+    return slice;
+  }
+  readU8() {
+    const value = this.view.getUint8(this.pos);
+    this.pos += 1;
+    return value;
+  }
+  readU16() {
+    const value = this.view.getUint16(this.pos, false);
+    this.pos += 2;
+    return value;
+  }
+  readU24() {
+    const high = this.view.getUint16(this.pos, false);
+    const low = this.view.getUint8(this.pos + 2);
+    this.pos += 3;
+    return high * 256 + low;
+  }
+  readU32() {
+    const value = this.view.getUint32(this.pos, false);
+    this.pos += 4;
+    return value;
+  }
+  readAscii(length) {
+    let str = "";
+    for (let i = 0; i < length; i++) {
+      str += String.fromCharCode(this.view.getUint8(this.pos + i));
+    }
+    this.pos += length;
+    return str;
+  }
+  readId3V2Frame() {
+    if (this.header.majorVersion === 2) {
+      const id = this.readAscii(3);
+      if (id === "\0\0\0") {
+        return null;
+      }
+      const size = this.readU24();
+      return { id, size, flags: 0 };
+    } else {
+      const id = this.readAscii(4);
+      if (id === "\0\0\0\0") {
+        return null;
+      }
+      const sizeRaw = this.readU32();
+      let size = this.header.majorVersion === 4 ? decodeSynchsafe(sizeRaw) : sizeRaw;
+      const flags = this.readU16();
+      const headerEndPos = this.pos;
+      const isSizeValid = (size2) => {
+        const nextPos = this.pos + size2;
+        if (nextPos > this.bytes.length) {
+          return false;
+        }
+        if (nextPos <= this.bytes.length - this.frameHeaderSize()) {
+          this.pos += size2;
+          const nextId = this.readAscii(4);
+          if (nextId !== "\0\0\0\0" && !/[0-9A-Z]{4}/.test(nextId)) {
+            return false;
+          }
+        }
+        return true;
+      };
+      if (!isSizeValid(size)) {
+        const otherSize = this.header.majorVersion === 4 ? sizeRaw : decodeSynchsafe(sizeRaw);
+        if (isSizeValid(otherSize)) {
+          size = otherSize;
+        }
+      }
+      this.pos = headerEndPos;
+      return { id, size, flags };
+    }
+  }
+  readId3V2TextEncoding() {
+    const number = this.readU8();
+    if (number > 3) {
+      throw new Error(`Unsupported text encoding: ${number}`);
+    }
+    return number;
+  }
+  readId3V2Text(encoding, until) {
+    const startPos = this.pos;
+    const data = this.readBytes(until - this.pos);
+    switch (encoding) {
+      case Id3V2TextEncoding.ISO_8859_1: {
+        let str = "";
+        for (let i = 0; i < data.length; i++) {
+          const value = data[i];
+          if (value === 0) {
+            this.pos = startPos + i + 1;
+            break;
+          }
+          str += String.fromCharCode(value);
+        }
+        return str;
+      }
+      case Id3V2TextEncoding.UTF_16_WITH_BOM: {
+        if (data[0] === 255 && data[1] === 254) {
+          const decoder = new TextDecoder("utf-16le");
+          const endIndex = coalesceIndex(data.findIndex((x, i) => x === 0 && data[i + 1] === 0 && i % 2 === 0), data.length);
+          this.pos = startPos + Math.min(endIndex + 2, data.length);
+          return decoder.decode(data.subarray(2, endIndex));
+        } else if (data[0] === 254 && data[1] === 255) {
+          const decoder = new TextDecoder("utf-16be");
+          const endIndex = coalesceIndex(data.findIndex((x, i) => x === 0 && data[i + 1] === 0 && i % 2 === 0), data.length);
+          this.pos = startPos + Math.min(endIndex + 2, data.length);
+          return decoder.decode(data.subarray(2, endIndex));
+        } else {
+          const endIndex = coalesceIndex(data.findIndex((x) => x === 0), data.length);
+          this.pos = startPos + Math.min(endIndex + 1, data.length);
+          return textDecoder.decode(data.subarray(0, endIndex));
+        }
+      }
+      case Id3V2TextEncoding.UTF_16_BE_NO_BOM: {
+        const decoder = new TextDecoder("utf-16be");
+        const endIndex = coalesceIndex(data.findIndex((x, i) => x === 0 && data[i + 1] === 0 && i % 2 === 0), data.length);
+        this.pos = startPos + Math.min(endIndex + 2, data.length);
+        return decoder.decode(data.subarray(0, endIndex));
+      }
+      case Id3V2TextEncoding.UTF_8: {
+        const endIndex = coalesceIndex(data.findIndex((x) => x === 0), data.length);
+        this.pos = startPos + Math.min(endIndex + 1, data.length);
+        return textDecoder.decode(data.subarray(0, endIndex));
+      }
+    }
+  }
+  readId3V2EncodingAndText(until) {
+    if (this.pos >= until) {
+      return "";
+    }
+    const encoding = this.readId3V2TextEncoding();
+    return this.readId3V2Text(encoding, until);
+  }
 };
 
 // node_modules/mediabunny/dist/modules/src/muxer.js
@@ -18708,7 +17456,7 @@ var AudioResampler = class {
 };
 
 // node_modules/mediabunny/dist/modules/src/media-source.js
-var __addDisposableResource2 = function(env, value, async) {
+var __addDisposableResource3 = function(env, value, async) {
   if (value !== null && value !== void 0) {
     if (typeof value !== "object" && typeof value !== "function") throw new TypeError("Object expected.");
     var dispose, inner;
@@ -18735,7 +17483,7 @@ var __addDisposableResource2 = function(env, value, async) {
   }
   return value;
 };
-var __disposeResources2 = /* @__PURE__ */ (function(SuppressedError2) {
+var __disposeResources3 = /* @__PURE__ */ (function(SuppressedError2) {
   return function(env) {
     function fail(e) {
       env.error = env.hasError ? new SuppressedError2(e, env.error, "An error was suppressed during disposal.") : e;
@@ -19170,7 +17918,7 @@ var VideoEncoderWrapper = class {
     for (let i = 1; i < frameDifference; i++) {
       const env_1 = { stack: [], error: void 0, hasError: false };
       try {
-        const sample = __addDisposableResource2(env_1, this.frameRateLastSample.clone(), false);
+        const sample = __addDisposableResource3(env_1, this.frameRateLastSample.clone(), false);
         sample.setTimestamp(this.frameRateLastTimestamp + i / frameRate);
         sample.setDuration(1 / frameRate);
         await this.processAndEncode(sample, encodeOptions);
@@ -19178,7 +17926,7 @@ var VideoEncoderWrapper = class {
         env_1.error = e_1;
         env_1.hasError = true;
       } finally {
-        __disposeResources2(env_1);
+        __disposeResources3(env_1);
       }
     }
   }
@@ -20999,7 +19747,7 @@ var Output = class extends EventEmitter {
 };
 
 // node_modules/mediabunny/dist/modules/src/conversion.js
-var __addDisposableResource3 = function(env, value, async) {
+var __addDisposableResource4 = function(env, value, async) {
   if (value !== null && value !== void 0) {
     if (typeof value !== "object" && typeof value !== "function") throw new TypeError("Object expected.");
     var dispose, inner;
@@ -21026,7 +19774,7 @@ var __addDisposableResource3 = function(env, value, async) {
   }
   return value;
 };
-var __disposeResources3 = /* @__PURE__ */ (function(SuppressedError2) {
+var __disposeResources4 = /* @__PURE__ */ (function(SuppressedError2) {
   return function(env) {
     function fail(e) {
       env.error = env.hasError ? new SuppressedError2(e, env.error, "An error was suppressed during disposal.") : e;
@@ -21885,7 +20633,7 @@ The @mediabunny/mp3-encoder extension package provides support for encoding MP3.
           tempOutput.addVideoTrack(tempSource);
           await tempOutput.start();
           const sink = new VideoSampleSink(track);
-          const firstSample = __addDisposableResource3(env_1, await sink.getSample(await track.getFirstTimestamp()), false);
+          const firstSample = __addDisposableResource4(env_1, await sink.getSample(await track.getFirstTimestamp()), false);
           if (firstSample) {
             try {
               await tempSource.add(firstSample);
@@ -21904,7 +20652,7 @@ The @mediabunny/mp3-encoder extension package provides support for encoding MP3.
           env_1.error = e_1;
           env_1.hasError = true;
         } finally {
-          __disposeResources3(env_1);
+          __disposeResources4(env_1);
         }
       }
       if (trackOptions.frameRate) {
@@ -21936,7 +20684,7 @@ The @mediabunny/mp3-encoder extension package provides support for encoding MP3.
         for await (const sample_1 of sink.samples(this._startTimestamp, this._endTimestamp)) {
           const env_2 = { stack: [], error: void 0, hasError: false };
           try {
-            const sample = __addDisposableResource3(env_2, sample_1, false);
+            const sample = __addDisposableResource4(env_2, sample_1, false);
             if (this._state === "canceled") {
               break;
             }
@@ -21960,7 +20708,7 @@ The @mediabunny/mp3-encoder extension package provides support for encoding MP3.
             env_2.error = e_2;
             env_2.hasError = true;
           } finally {
-            __disposeResources3(env_2);
+            __disposeResources4(env_2);
           }
         }
         source.close();
@@ -22177,7 +20925,7 @@ The @mediabunny/mp3-encoder extension package provides support for encoding MP3.
         for await (const sample_2 of sink.samples(this._startTimestamp, this._endTimestamp)) {
           const env_3 = { stack: [], error: void 0, hasError: false };
           try {
-            const sample = __addDisposableResource3(env_3, sample_2, false);
+            const sample = __addDisposableResource4(env_3, sample_2, false);
             if (this._state === "canceled") {
               break;
             }
@@ -22205,7 +20953,7 @@ The @mediabunny/mp3-encoder extension package provides support for encoding MP3.
             } else {
               finalSampleLet = sample;
             }
-            const finalSample = __addDisposableResource3(env_3, finalSampleLet, false);
+            const finalSample = __addDisposableResource4(env_3, finalSampleLet, false);
             finalSample.setTimestamp(finalSample.timestamp + this._timestampOffset);
             if (paddingLengthInSamples === null) {
               paddingLengthInSamples = this.output.format.supportsTimestampedMediaData ? 0 : Math.round(finalSample.timestamp * originalSampleRate);
@@ -22218,7 +20966,7 @@ The @mediabunny/mp3-encoder extension package provides support for encoding MP3.
                 if (sample.format === "u8" || sample.format === "u8-planar") {
                   data.fill(2 ** 7);
                 }
-                const silentSample = __addDisposableResource3(env_4, new AudioSample({
+                const silentSample = __addDisposableResource4(env_4, new AudioSample({
                   data,
                   // Use the same format the decoder is spitting out. This avoids feeding changing sample
                   // formats to the audio encoder.
@@ -22233,7 +20981,7 @@ The @mediabunny/mp3-encoder extension package provides support for encoding MP3.
                 env_4.error = e_3;
                 env_4.hasError = true;
               } finally {
-                __disposeResources3(env_4);
+                __disposeResources4(env_4);
               }
             }
             await this._registerAudioSample(pump, finalSample, source, outputTrackId, () => lastSampleTimestamp);
@@ -22241,7 +20989,7 @@ The @mediabunny/mp3-encoder extension package provides support for encoding MP3.
             env_3.error = e_4;
             env_3.hasError = true;
           } finally {
-            __disposeResources3(env_3);
+            __disposeResources4(env_3);
           }
         }
         source.close();
@@ -22571,7 +21319,7 @@ function inspectMetadata(parts, fileSize) {
   check(video, "No video track was found.");
   const findings = [];
   if (video.fps < 55) findings.push("This source is below 60 fps. Container changes cannot create missing real frames.");
-  if (video.fps > 60.1) findings.push("This source is above TikTok\u2019s documented 60 fps maximum. Re-export at 60 fps or less.");
+  if (video.fps > 60.1) findings.push("This source is above TikTok\u2019s documented 60 fps maximum. Use the combined conversion and ghost-frame button below.");
   if (video.width < 360 || video.height < 360) findings.push("One video dimension is below TikTok\u2019s documented 360 px minimum.");
   if (video.width > 4096 || video.height > 4096) findings.push("One video dimension is above TikTok\u2019s documented 4096 px maximum.");
   if (video.variableTiming) findings.push("Frame timing varies; check that your export uses a steady frame rate.");
@@ -22593,12 +21341,30 @@ self.onmessage = async ({ data }) => {
     if (active) await active.cancel();
     return;
   }
+  if (data.action === "inspect") {
+    try {
+      const input = new Input({ source: new BlobSource(data.file), formats: ALL_FORMATS });
+      const track = await input.getPrimaryVideoTrack();
+      if (!track) throw new Error("No supported video track was found.");
+      const [width, height, codec, duration] = await Promise.all([
+        track.getCodedWidth(),
+        track.getCodedHeight(),
+        track.getCodec(),
+        input.getDurationFromMetadata([track])
+      ]);
+      self.postMessage({ action: "inspected", width, height, codec: codec || "unknown", duration });
+      input.dispose();
+    } catch (error) {
+      self.postMessage({ action: "error", error: error instanceof Error ? error.message : "Could not read this video." });
+    }
+    return;
+  }
   if (data.action !== "convert") return;
   try {
     const file = data.file;
     const bitrate = data.bitrate;
     if (!file || file.size > MAX_CONVERT_BYTES || file.size < 32) {
-      throw new Error("Browser conversion supports MP4 clips up to 250 MB. Use the free FFmpeg command shown on the page for larger clips.");
+      throw new Error("Browser conversion supports clips up to 250 MB. Use the free FFmpeg command shown on the page for larger clips.");
     }
     if (![1e7, 2e7, 3e7].includes(bitrate)) {
       throw new Error("Choose a supported video bitrate.");
@@ -22606,7 +21372,7 @@ self.onmessage = async ({ data }) => {
     if (typeof VideoDecoder === "undefined" || typeof VideoEncoder === "undefined") {
       throw new Error("This browser does not support local video conversion. Use a recent Chrome or Edge, or the free FFmpeg command shown on the page.");
     }
-    const input = new Input({ source: new BlobSource(file), formats: [MP4] });
+    const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
     const output = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target: new BufferTarget() });
     const conversion = await Conversion.init({
       input,
@@ -22660,14 +21426,33 @@ mediabunny/dist/modules/shared/ac3-misc.js:
 mediabunny/dist/modules/src/version.js:
 mediabunny/dist/modules/src/codec-data.js:
 mediabunny/dist/modules/src/codec.js:
+mediabunny/dist/modules/shared/mp3-misc.js:
 mediabunny/dist/modules/src/demuxer.js:
 mediabunny/dist/modules/src/packet.js:
 mediabunny/dist/modules/src/isobmff/isobmff-misc.js:
 mediabunny/dist/modules/src/isobmff/isobmff-reader.js:
 mediabunny/dist/modules/src/aes.js:
 mediabunny/dist/modules/src/isobmff/isobmff-demuxer.js:
+mediabunny/dist/modules/src/matroska/ebml.js:
+mediabunny/dist/modules/src/matroska/matroska-misc.js:
+mediabunny/dist/modules/src/matroska/matroska-demuxer.js:
+mediabunny/dist/modules/src/mp3/mp3-reader.js:
+mediabunny/dist/modules/src/mp3/mp3-demuxer.js:
+mediabunny/dist/modules/src/ogg/ogg-misc.js:
+mediabunny/dist/modules/src/ogg/ogg-reader.js:
+mediabunny/dist/modules/src/ogg/ogg-demuxer.js:
+mediabunny/dist/modules/src/wave/wave-demuxer.js:
 mediabunny/dist/modules/src/adts/adts-reader.js:
+mediabunny/dist/modules/src/adts/adts-demuxer.js:
+mediabunny/dist/modules/src/flac/flac-misc.js:
+mediabunny/dist/modules/src/flac/flac-demuxer.js:
+mediabunny/dist/modules/src/mpeg-ts/mpeg-ts-misc.js:
+mediabunny/dist/modules/src/mpeg-ts/mpeg-ts-demuxer.js:
+mediabunny/dist/modules/src/hls/hls-misc.js:
+mediabunny/dist/modules/src/segmented-input.js:
 mediabunny/dist/modules/src/source.js:
+mediabunny/dist/modules/src/hls/hls-segmented-input.js:
+mediabunny/dist/modules/src/hls/hls-demuxer.js:
 mediabunny/dist/modules/src/input-format.js:
 mediabunny/dist/modules/src/sample.js:
 mediabunny/dist/modules/src/encode.js:
@@ -22677,6 +21462,7 @@ mediabunny/dist/modules/src/media-sink.js:
 mediabunny/dist/modules/src/input-track.js:
 mediabunny/dist/modules/src/input.js:
 mediabunny/dist/modules/src/reader.js:
+mediabunny/dist/modules/src/id3.js:
 mediabunny/dist/modules/src/muxer.js:
 mediabunny/dist/modules/src/subtitles.js:
 mediabunny/dist/modules/src/isobmff/isobmff-boxes.js:
