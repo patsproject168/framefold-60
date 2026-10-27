@@ -2,6 +2,7 @@ const fileInput = document.querySelector('#file');
 const drop = document.querySelector('#drop');
 const info = document.querySelector('#file-info');
 const processButton = document.querySelector('#process');
+const ghostButton = document.querySelector('#ghost');
 const status = document.querySelector('#status');
 const download = document.querySelector('#download');
 const openStudio = document.querySelector('#open-studio');
@@ -40,8 +41,10 @@ function offerDownload(blob, suffix) {
   downloadUrl = URL.createObjectURL(blob);
   download.href = downloadUrl;
   download.download = currentFile.name.replace(/\.mp4$/i, '') + suffix;
-  download.innerHTML = suffix === '-60fps.mp4' ? 'Download verified 60 fps MP4 <span>↓</span>' :
-    'Download checked MP4 <span>↓</span>';
+  download.innerHTML = suffix === '-tiktok-quality.mp4' ? 'Download ghost-frame MP4 <span>↓</span>' :
+    suffix === '-60fps.mp4' ? 'Download verified 60 fps MP4 <span>↓</span>' :
+    suffix === '-faststart.mp4' ? 'Download fast-start MP4 <span>↓</span>' :
+    'Download original MP4 (unchanged) <span>↓</span>';
   download.hidden = false;
   openStudio.hidden = false;
 }
@@ -57,11 +60,13 @@ function freshWorker() {
   worker.onmessage = ({ data }) => {
     if (!data.ok) {
       setStatus(data.error, 'error');
-      processButton.disabled = true;
+      if (data.action === 'ghost') ghostButton.disabled = false;
+      else processButton.disabled = true;
       return;
     }
     if (data.action === 'inspect') showInspection(data);
     if (data.action === 'process') showOutput(data);
+    if (data.action === 'ghost') showGhostOutput(data);
   };
 }
 function line(tag, className, value) {
@@ -92,21 +97,27 @@ function showInspection(result) {
   const suitable = result.fps >= 59 && result.fps <= 60.1 &&
     result.width >= 360 && result.height >= 360 && result.width <= 4096 && result.height <= 4096;
   processButton.disabled = !suitable;
-  processButton.innerHTML = result.faststart ? 'Download checked MP4 <span>↗</span>' : 'Prepare fast-start MP4 <span>↗</span>';
+  ghostButton.disabled = result.codec !== 'H.264' || result.fps < 23 || result.fps > 60.1 || currentFile.size > 250 * 1024 * 1024;
+  processButton.innerHTML = result.faststart ? 'Download original MP4 (unchanged) <span>↗</span>' : 'Prepare fast-start MP4 <span>↗</span>';
   if (!suitable) {
     setStatus(result.fps > 60.1 ? 'Re-export this clip at 60 fps before uploading. The command above uses real frames.' :
       result.fps < 59 ? 'This clip is below 60 fps. Use a real 60 fps source for a 60 fps upload.' :
       'Re-export at a supported resolution before uploading.', 'error');
   } else {
-    setStatus(result.faststart ? 'Ready. Your source is already a valid fast-start MP4; no rewrite is needed.' :
-      'Ready. The media samples can be preserved while MP4 metadata moves to the front.', 'success');
+    setStatus(result.faststart ? 'Your source is already fast-start. The download will be unchanged. This tool does not add ghost frames.' :
+      'This tool will move MP4 metadata to the front without changing frames. It does not add ghost frames.', 'success');
   }
 }
 function showOutput(result) {
   offerDownload(result.blob, result.changed ? '-faststart.mp4' : '-checked.mp4');
   processButton.disabled = false;
-  setStatus(result.changed ? 'Valid fast-start MP4 prepared. The real video and audio samples are unchanged.' :
-    'Your original MP4 already passed the checks. The download contains the same file.', 'success');
+  setStatus(result.changed ? 'Fast-start MP4 prepared; video and audio samples are unchanged. No ghost frames were added.' :
+    'This download is exactly your original file. No ghost-frame transform was applied.', 'success');
+}
+function showGhostOutput(result) {
+  offerDownload(result.blob, '-tiktok-quality.mp4');
+  ghostButton.disabled = false;
+  setStatus(`GitHub ghost-frame transform complete: ${result.originalFrames.toLocaleString()} real frames, ${result.declaredFrames.toLocaleString()} declared samples. This is experimental; TikTok playback quality is not guaranteed.`, 'success');
 }
 function choose(file) {
   stopConversion();
@@ -114,6 +125,7 @@ function choose(file) {
   info.hidden = true;
   exportHelp.hidden = true;
   processButton.disabled = true;
+  ghostButton.disabled = true;
   currentFile = null;
   if (!file) { setStatus('Choose a file to check its format.'); return; }
   if (!/\.mp4$/i.test(file.name) || (file.type && file.type !== 'video/mp4')) { setStatus('Choose an MP4 file.', 'error'); return; }
@@ -136,6 +148,13 @@ processButton.addEventListener('click', () => {
   processButton.disabled = true;
   setStatus('Preparing a valid MP4 locally…');
   worker.postMessage({ action: 'process', file: currentFile });
+});
+ghostButton.addEventListener('click', () => {
+  if (!currentFile || ghostButton.disabled) return;
+  resetDownload();
+  ghostButton.disabled = true;
+  setStatus('Applying the GitHub ghost-frame method locally. Keep this tab open…');
+  worker.postMessage({ action: 'ghost', file: currentFile });
 });
 convertButton.addEventListener('click', () => {
   if (!currentFile || convertButton.disabled) return;
@@ -175,4 +194,3 @@ copyCommand.addEventListener('click', async () => {
 bitrateSelect.addEventListener('change', updateExportCommand);
 updateExportCommand();
 window.addEventListener('pagehide', resetDownload);
-

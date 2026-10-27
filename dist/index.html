@@ -29,15 +29,15 @@
         <section class="hero" aria-labelledby="title">
           <div class="eyebrow"><span class="line"></span> MP4 CONTAINER LAB <span class="edition">/ 001</span></div>
           <h1 id="title">Know your <em>real fps.</em><br>Keep your<br><span class="outlined">real frames.</span></h1>
-          <p class="lead">Check the video you actually have, then prepare a valid fast-start MP4 when it needs one. Processing stays in your browser. No ghost frames, paid service, or TikTok login.</p>
+          <p class="lead">Check your clip, then choose the GitHub ghost-frame experiment or a standard MP4. Processing stays in your browser. No paid service or TikTok login.</p>
           <div class="hero-foot"><span class="spark">✳</span><span>No sign in. No watermark.<br>No video server.</span></div>
         </section>
 
         <section class="tool-card" aria-labelledby="tool-title">
           <div class="card-top"><span>01 / PROCESS A CLIP</span><span class="card-top-right">LOCAL TOOL</span></div>
           <div class="tool-inner">
-            <h2 id="tool-title">Check your clip.</h2>
-            <p class="tool-sub">See its actual frame rate, dimensions, and whether its MP4 metadata needs moving.</p>
+          <h2 id="tool-title">Check your clip.</h2>
+          <p class="tool-sub">Choose the GitHub ghost-frame experiment or a standard fast-start MP4. Both preserve your clip's landscape or portrait shape.</p>
             <label id="drop" class="dropzone" for="file">
               <input id="file" type="file" accept=".mp4,video/mp4">
               <span class="upload-icon" aria-hidden="true">↗</span>
@@ -59,9 +59,11 @@
               <code id="export-command">ffmpeg -i input.mp4 -vf fps=60 -c:v libx264 -preset medium -b:v 20M -maxrate 24M -bufsize 48M -pix_fmt yuv420p -profile:v high -level:v 4.2 -c:a copy -movflags +faststart output-60fps.mp4</code>
               <button id="copy-command" type="button" class="copy-button">Copy command <span>⧉</span></button>
             </div>
-            <div class="action-row"><button id="process" type="button" disabled>Prepare fast-start MP4 <span>↗</span></button></div>
+            <div class="action-row"><button id="ghost" type="button" disabled>Apply tiktok-quality ghost frames <span>↗</span></button></div>
+            <p class="ghost-note">GitHub method · 10× declared samples · no re-encoding · up to 250 MB. Experimental output may fail strict playback decoding or be rejected or recompressed by TikTok. Keep your original file.</p>
+            <div class="action-row"><button id="process" type="button" disabled>Prepare standard fast-start MP4 <span>↗</span></button></div>
             <p id="status" class="status" role="status" aria-live="polite">Choose a file to check its format.</p>
-            <a id="download" class="download" hidden>Download checked MP4 <span>↓</span></a>
+            <a id="download" class="download" hidden>Download original MP4 (unchanged) <span>↓</span></a>
             <a id="open-studio" class="studio-link" href="https://www.tiktok.com/tiktokstudio" target="_blank" rel="noopener noreferrer" hidden>After downloading, open TikTok Studio ↗</a>
           </div>
           <div class="card-bottom"><span>FILES NEVER LEAVE YOUR DEVICE</span><span class="tiny-circle">●</span></div>
@@ -70,13 +72,13 @@
 
       <section class="facts" aria-label="How it works">
         <div class="fact"><span class="fact-number">01</span><h3>Inspect the source</h3><p>See the actual encoded frame rate, codec, dimensions, duration, and timing of your MP4.</p></div>
-        <div class="fact"><span class="fact-number">02</span><h3>Prepare a real 60 fps file</h3><p>Convert faster clips locally, or move metadata to the front of an existing 60 fps MP4. The site checks the output before download.</p></div>
+        <div class="fact"><span class="fact-number">02</span><h3>Choose a method</h3><p>Apply the tiktok-quality ghost-frame transform as an experiment, or prepare a standard fast-start MP4. Neither changes the shape of your clip.</p></div>
         <div class="fact"><span class="fact-number">03</span><h3>Check TikTok playback</h3><p>TikTok may still transcode a valid upload. Inspect the downloaded playback file to confirm its actual fps and resolution.</p></div>
       </section>
 
-      <section class="caution" aria-labelledby="caution-title"><div><span class="caution-label">THE HONEST BIT</span><h2 id="caution-title">A valid MP4 cannot control TikTok.</h2></div><p>TikTok supports uploads up to 60 fps, but it decides how each upload is processed and played back. This page cannot turn 30 fps footage into real 60 fps or promise 1080p playback. Test a short clip and compare the downloaded result.</p></section>
+      <section class="caution" aria-labelledby="caution-title"><div><span class="caution-label">THE HONEST BIT</span><h2 id="caution-title">Ghost frames are metadata, not real frames.</h2></div><p>The GitHub method declares extra samples without adding pictures. Its output failed strict FFmpeg decoding in testing, although its bytes match the Python tool. TikTok decides how to process the upload; 60 fps public playback is not guaranteed. Test a short clip and keep your original.</p></section>
 
-      <section class="details" aria-label="Technical details"><div><h2>Built for sharing, kept local.</h2><p>The page has no upload endpoint, analytics, remote libraries, or TikTok login. Inspecting and converting happen on your device. The earlier ghost-frame method was removed after decoder tests failed.</p></div><div class="detail-list"><div><span>SUPPORTED</span><strong>Standard MP4 · H.264 or H.265 video · 32-bit or 64-bit chunk offsets</strong></div><div><span>LIMITS</span><strong>2 GB inspection and preparation · 250 MB browser conversion</strong></div><div><span>TIKTOK SPEC</span><strong><a href="https://developers.tiktok.com/docs/en/content-posting-api-media-transfer-guide" target="_blank" rel="noopener noreferrer">23–60 fps · MP4 and H.264 recommended ↗</a></strong></div></div></section>
+      <section class="details" aria-label="Technical details"><div><h2>Built for sharing, kept local.</h2><p>The page has no upload endpoint, analytics, remote libraries, or TikTok login. The ghost-frame transform is a browser port of the MIT-licensed <a href="https://github.com/BastienGimbert/tiktok-quality" target="_blank" rel="noopener noreferrer">tiktok-quality source ↗</a>. The clip stays on your device.</p></div><div class="detail-list"><div><span>SUPPORTED</span><strong>Ghost mode: standard H.264 MP4 with 32-bit chunk offsets. Standard mode also supports H.265 and 64-bit offsets.</strong></div><div><span>LIMITS</span><strong>2 GB inspection and standard preparation · 250 MB ghost mode and browser conversion</strong></div><div><span>TIKTOK SPEC</span><strong><a href="https://developers.tiktok.com/docs/en/content-posting-api-media-transfer-guide" target="_blank" rel="noopener noreferrer">23–60 fps · MP4 and H.264 recommended ↗</a></strong></div></div></section>
     </main>
 
     <footer><span>FRAMEFOLD 60 / AN OPEN SOURCE EXPERIMENT</span><span>Made for clips, not credentials.</span></footer>
@@ -84,4 +86,3 @@
   <script type="module" src="./main-v2.js"></script>
 </body>
 </html>
-

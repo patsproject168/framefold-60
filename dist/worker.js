@@ -1,4 +1,5 @@
 import { inspectFile, prepareFile } from './safe-processor.js';
+import { transformGhost } from './ghost-transform.js';
 
 self.onmessage = async ({ data }) => {
   try {
@@ -8,6 +9,9 @@ self.onmessage = async ({ data }) => {
     } else if (data.action === 'process') {
       const result = await prepareFile(data.file);
       self.postMessage({ ok: true, action: 'process', ...result });
+    } else if (data.action === 'ghost') {
+      const result = await transformGhost(data.file);
+      self.postMessage({ ok: true, action: 'ghost', ...result });
     }
   } catch (error) {
     self.postMessage({ ok: false, action: data.action, error: error instanceof Error ? error.message : 'Could not process this MP4.' });
