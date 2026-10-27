@@ -160,7 +160,7 @@ function inspectMetadata(parts, fileSize) {
   check(video, 'No video track was found.');
   const findings = [];
   if (video.fps < 55) findings.push('This source is below 60 fps. Container changes cannot create missing real frames.');
-  if (video.fps > 60.1) findings.push('This source is above TikTok’s documented 60 fps maximum. Use the combined conversion and ghost-frame button below.');
+  if (video.fps > 60.1) findings.push('This source is above TikTok’s documented 60 fps maximum. Convert to 60 fps before applying the duration patch.');
   if (video.width < 360 || video.height < 360) findings.push('One video dimension is below TikTok’s documented 360 px minimum.');
   if (video.width > 4096 || video.height > 4096) findings.push('One video dimension is above TikTok’s documented 4096 px maximum.');
   if (video.variableTiming) findings.push('Frame timing varies; check that your export uses a steady frame rate.');

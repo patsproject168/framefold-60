@@ -29,7 +29,7 @@
         <section class="hero" aria-labelledby="title">
           <div class="eyebrow"><span class="line"></span> MP4 CONTAINER LAB <span class="edition">/ 001</span></div>
           <h1 id="title">Know your <em>real fps.</em><br>Keep your<br><span class="outlined">real frames.</span></h1>
-          <p class="lead">Check your clip, then choose a duration metadata patch, the GitHub ghost-frame experiment, or a standard MP4. Processing stays in your browser. No paid service or TikTok login.</p>
+          <p class="lead">Check your clip, then apply the duration metadata method or prepare a standard MP4. Processing stays in your browser. No paid service or TikTok login.</p>
           <div class="hero-foot"><span class="spark">✳</span><span>No sign in. No watermark.<br>No video server.</span></div>
         </section>
 
@@ -37,7 +37,7 @@
           <div class="card-top"><span>01 / PROCESS A CLIP</span><span class="card-top-right">LOCAL TOOL</span></div>
           <div class="tool-inner">
           <h2 id="tool-title">Check your clip.</h2>
-          <p class="tool-sub">Choose a container-only duration patch, the GitHub ghost-frame experiment, or a standard fast-start MP4. All preserve your clip's landscape or portrait shape.</p>
+          <p class="tool-sub">Choose the duration metadata method or a standard fast-start MP4. Both preserve your clip's landscape or portrait shape.</p>
             <label id="drop" class="dropzone" for="file">
               <input id="file" type="file" accept=".mp4,.m4v,.mov,.webm,.mkv,.avi,.ts,.mts,.m2ts,video/*">
               <span class="upload-icon" aria-hidden="true">↗</span>
@@ -47,28 +47,20 @@
             </label>
             <div id="file-info" class="file-info" hidden></div>
             <div id="export-help" class="export-help" hidden>
-              <strong>Convert to 60 fps, then add ghost frames</strong>
-              <p>For sources that need conversion, this encodes a 60 fps H.264 MP4 at the same dimensions, verifies it, then applies the GitHub ghost-frame method. A source below 60 fps gains repeated frames, not new motion detail.</p>
+              <strong>Convert to 60 fps, then patch duration metadata</strong>
+              <p>For sources that need conversion, this encodes a 60 fps H.264 MP4 at the same dimensions, verifies it, then changes the MP4 movie header. A source below 60 fps gains repeated frames, not new motion detail.</p>
               <label class="bitrate-label" for="bitrate">Video bitrate target</label>
               <select id="bitrate"><option value="10000000">10 Mbps · smaller file</option><option value="20000000" selected>20 Mbps · high quality</option><option value="30000000">30 Mbps · larger file</option></select>
               <p>A higher bitrate reduces added compression but cannot restore lost detail or prevent TikTok from recompressing the upload.</p>
-              <button id="convert" type="button" class="convert-button">Convert to 60 fps → apply ghost frames <span>↗</span></button>
+              <button id="convert" type="button" class="convert-button">Convert to 60 fps → patch duration <span>↗</span></button>
               <button id="cancel-convert" type="button" class="copy-button" hidden>Cancel conversion</button>
               <p id="convert-note">Browser conversion supports clips up to 250 MB and needs a recent browser. It can take several minutes.</p>
-              <p>For larger clips or if browser conversion fails, use free FFmpeg on your computer. Replace <code>input-video</code> with your file path, then select its MP4 output here to apply ghost frames:</p>
+              <p>For larger clips or if browser conversion fails, use free FFmpeg on your computer. Replace <code>input-video</code> with your file path, then select its MP4 output here to apply the duration patch:</p>
               <code id="export-command">ffmpeg -i input-video -vf fps=60 -c:v libx264 -preset medium -b:v 20M -maxrate 24M -bufsize 48M -pix_fmt yuv420p -profile:v high -level:v 4.2 -c:a aac -b:a 192k -movflags +faststart output-60fps.mp4</code>
               <button id="copy-command" type="button" class="copy-button">Copy command <span>⧉</span></button>
             </div>
             <div class="action-row"><button id="duration-patch" type="button" disabled>Apply duration metadata patch <span>↗</span></button></div>
-            <p class="ghost-note">Separate method identified from your CompressBase sample. Our output matched that sample byte for byte: only the MP4 movie header and comment changed; every video and audio sample stayed the same. Its movie header reports an unknown duration, so other players or upload services may reject it. TikTok quality is not guaranteed.</p>
-            <div class="ghost-options">
-              <label class="bitrate-label" for="ghost-multiplier">Ghost-frame multiplier</label>
-              <select id="ghost-multiplier"><option value="2">2× · fewer ghost samples</option><option value="5">5×</option><option value="10" selected>10× · GitHub default</option><option value="15">15×</option></select>
-              <label class="bitrate-label" for="ghost-comment">Metadata comment (optional)</label>
-              <input id="ghost-comment" type="text" maxlength="80" value="TK8vY5VqBA6hUlo1yuGvNA" autocomplete="off" spellcheck="false">
-            </div>
-            <div class="action-row"><button id="ghost" type="button" disabled>Apply tiktok-quality ghost frames <span>↗</span></button></div>
-            <p class="ghost-note">Experimental GitHub method · selected multiplier changes declared samples · no re-encoding · up to 2 GB for compatible H.264 MP4. Its added samples contain no picture; TikTok may stall in processing or reject the post at any multiplier. Use the standard 60 fps MP4 if that happens.</p>
+            <p class="patch-note">Derived from your CompressBase sample. Our output matched that sample byte for byte: only the MP4 movie header and comment changed; every video and audio sample stayed the same. Its movie header reports an unknown duration, so some players or upload services may reject it. TikTok quality is not guaranteed.</p>
             <div class="action-row"><button id="process" type="button" disabled>Prepare standard fast-start MP4 <span>↗</span></button></div>
             <p id="status" class="status" role="status" aria-live="polite">Choose a file to check its format.</p>
             <a id="download" class="download" hidden>Download original MP4 (unchanged) <span>↓</span></a>
@@ -81,13 +73,13 @@
 
       <section class="facts" aria-label="How it works">
         <div class="fact"><span class="fact-number">01</span><h3>Inspect the source</h3><p>See the actual encoded frame rate, codec, dimensions, duration, and timing of your MP4.</p></div>
-        <div class="fact"><span class="fact-number">02</span><h3>Choose a method</h3><p>The duration patch changes the movie header without adding frames. The GitHub method adds ghost samples. Standard mode keeps a normal MP4. Dimensions stay the same.</p></div>
+        <div class="fact"><span class="fact-number">02</span><h3>Choose a method</h3><p>The duration patch changes only the MP4 movie header and comment. Standard mode keeps a normal MP4. Both preserve real frames and dimensions.</p></div>
         <div class="fact"><span class="fact-number">03</span><h3>Check TikTok playback</h3><p>TikTok may still transcode a valid upload. Inspect the downloaded playback file to confirm its actual fps and resolution.</p></div>
       </section>
 
-      <section class="caution" aria-labelledby="caution-title"><div><span class="caution-label">THE HONEST BIT</span><h2 id="caution-title">Ghost frames are metadata, not real frames.</h2></div><p>The GitHub method declares extra samples without adding pictures. Its output failed strict FFmpeg decoding in testing, although its bytes match the Python tool. TikTok decides how to process the upload; 60 fps public playback is not guaranteed. Test a short clip and keep your original.</p></section>
+      <section class="caution" aria-labelledby="caution-title"><div><span class="caution-label">THE HONEST BIT</span><h2 id="caution-title">A metadata patch cannot control TikTok.</h2></div><p>The patched clip matched the supplied CompressBase file byte for byte and passed a full decode check. TikTok still decides how to process each upload. Confirm the published file's frame rate and bitrate before judging the result, and keep your original.</p></section>
 
-      <section class="details" aria-label="Technical details"><div><h2>Built for sharing, kept local.</h2><p>The page has no upload endpoint, analytics, remote libraries, or TikTok login. The ghost-frame transform is a browser port of the MIT-licensed <a href="https://github.com/BastienGimbert/tiktok-quality" target="_blank" rel="noopener noreferrer">tiktok-quality source ↗</a>. The duration patch was derived from a file supplied by the site owner. The clip stays on your device.</p></div><div class="detail-list"><div><span>SUPPORTED</span><strong>Duration patch: standard MP4 with version 0 movie header. Ghost mode: H.264 MP4 with 32-bit chunk offsets.</strong></div><div><span>LIMITS</span><strong>2 GB inspection, standard preparation, duration patch, and ghost mode · 250 MB browser conversion</strong></div><div><span>TIKTOK SPEC</span><strong><a href="https://developers.tiktok.com/docs/en/content-posting-api-media-transfer-guide" target="_blank" rel="noopener noreferrer">23–60 fps · MP4 and H.264 recommended ↗</a></strong></div></div></section>
+      <section class="details" aria-label="Technical details"><div><h2>Built for sharing, kept local.</h2><p>The page has no upload endpoint, analytics, remote libraries, or TikTok login. The duration patch was derived from a file supplied by the site owner. The clip stays on your device.</p></div><div class="detail-list"><div><span>SUPPORTED</span><strong>Duration patch: standard MP4 with version 0 movie header.</strong></div><div><span>LIMITS</span><strong>2 GB inspection, standard preparation, and duration patch · 250 MB browser conversion</strong></div><div><span>TIKTOK SPEC</span><strong><a href="https://developers.tiktok.com/docs/en/content-posting-api-media-transfer-guide" target="_blank" rel="noopener noreferrer">23–60 fps · MP4 and H.264 recommended ↗</a></strong></div></div></section>
     </main>
 
     <footer><span>FRAMEFOLD 60 / AN OPEN SOURCE EXPERIMENT</span><span>Made for clips, not credentials.</span></footer>

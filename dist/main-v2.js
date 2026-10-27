@@ -2,10 +2,7 @@ const fileInput = document.querySelector('#file');
 const drop = document.querySelector('#drop');
 const info = document.querySelector('#file-info');
 const processButton = document.querySelector('#process');
-const ghostButton = document.querySelector('#ghost');
 const durationButton = document.querySelector('#duration-patch');
-const ghostMultiplier = document.querySelector('#ghost-multiplier');
-const ghostComment = document.querySelector('#ghost-comment');
 const status = document.querySelector('#status');
 const download = document.querySelector('#download');
 const safeDownload = document.querySelector('#safe-download');
@@ -26,7 +23,6 @@ let sourceInfo = null;
 let pendingConverted = null;
 
 function setStatus(message, kind = '') { status.textContent = message; status.dataset.kind = kind; }
-function ghostOptions() { return { multiplier: Number(ghostMultiplier.value), comment: ghostComment.value }; }
 function updateExportCommand() {
   const mbps = Number(bitrateSelect.value) / 1_000_000;
   exportCommand.textContent = `ffmpeg -i input-video -vf fps=60 -c:v libx264 -preset medium -b:v ${mbps}M -maxrate ${mbps * 1.2}M -bufsize ${mbps * 2.4}M -pix_fmt yuv420p -profile:v high -level:v 4.2 -c:a aac -b:a 192k -movflags +faststart output-60fps.mp4`;
@@ -52,9 +48,7 @@ function offerDownload(blob, suffix) {
   downloadUrl = URL.createObjectURL(blob);
   download.href = downloadUrl;
   download.download = currentFile.name.replace(/\.[^.]+$/i, '') + suffix;
-  download.innerHTML = suffix === '-60fps-tiktok-quality.mp4' ? 'Download converted + ghost-frame MP4 <span>↓</span>' :
-    suffix === '-tiktok-quality.mp4' ? 'Download ghost-frame MP4 <span>↓</span>' :
-    suffix === '-duration-patch.mp4' ? 'Download duration-patched MP4 <span>↓</span>' :
+  download.innerHTML = suffix === '-duration-patch.mp4' || suffix === '-60fps-duration-patch.mp4' ? 'Download duration-patched MP4 <span>↓</span>' :
     suffix === '-60fps.mp4' ? 'Download verified 60 fps MP4 <span>↓</span>' :
     suffix === '-faststart.mp4' ? 'Download fast-start MP4 <span>↓</span>' :
     'Download original MP4 (unchanged) <span>↓</span>';
@@ -69,7 +63,7 @@ function freshWorker() {
       offerDownload(pendingConverted.blob, '-60fps.mp4');
       pendingConverted = null;
       convertButton.disabled = false;
-      setStatus('Conversion passed, but the ghost-frame worker stopped. Download the verified 60 fps file or try again.', 'error');
+      setStatus('Conversion passed, but the duration patch stopped. Download the verified 60 fps file or try again.', 'error');
     } else {
       setStatus('Processing stopped. Try a smaller or different MP4.', 'error');
     }
@@ -80,22 +74,20 @@ function freshWorker() {
   };
   worker.onmessage = ({ data }) => {
     if (!data.ok) {
-      if (data.action === 'ghost' && pendingConverted) {
+      if (data.action === 'duration' && pendingConverted) {
         offerDownload(pendingConverted.blob, '-60fps.mp4');
         pendingConverted = null;
         convertButton.disabled = false;
-        setStatus(`Conversion to 60 fps passed, but the ghost-frame step failed: ${data.error} Download the verified 60 fps file or try again.`, 'error');
+        setStatus(`Conversion to 60 fps passed, but the duration patch failed: ${data.error} Download the verified 60 fps file or try again.`, 'error');
         return;
       }
       setStatus(data.error, 'error');
-      if (data.action === 'ghost') ghostButton.disabled = false;
-      else if (data.action === 'duration') durationButton.disabled = false;
+      if (data.action === 'duration') durationButton.disabled = !sourceInfo || sourceInfo.fps < 23 || sourceInfo.fps > 60.1 || !/\.mp4$/i.test(currentFile.name);
       else processButton.disabled = true;
       return;
     }
     if (data.action === 'inspect') showInspection(data);
     if (data.action === 'process') showOutput(data);
-    if (data.action === 'ghost') showGhostOutput(data);
     if (data.action === 'duration') showDurationOutput(data);
   };
 }
@@ -123,27 +115,25 @@ function showInspection(result) {
   convertButton.disabled = currentFile.size > 250 * 1024 * 1024 ||
     typeof VideoDecoder === 'undefined' || typeof VideoEncoder === 'undefined';
   convertNote.textContent = currentFile.size > 250 * 1024 * 1024 ?
-    'This clip exceeds the 250 MB browser conversion limit. Use the free FFmpeg command below, then select that file here for the ghost-frame step.' :
-    'This runs both steps in order. Conversion is checked at real 60 fps before ghost frames are added. Your clip keeps its dimensions.';
+    'This clip exceeds the 250 MB browser conversion limit. Use the free FFmpeg command below, then select its MP4 output here for the duration patch.' :
+    'This converts to 60 fps first, verifies the result, then changes only MP4 duration metadata. Your clip keeps its dimensions.';
   const suitable = result.fps >= 59 && result.fps <= 60.1 &&
     result.width >= 360 && result.height >= 360 && result.width <= 4096 && result.height <= 4096;
   processButton.disabled = !suitable;
-  ghostButton.disabled = result.codec !== 'H.264' || result.fps < 23 || result.fps > 60.1 || currentFile.size > 2 * 1024 * 1024 * 1024;
   durationButton.disabled = result.fps < 23 || result.fps > 60.1 || currentFile.size > 2 * 1024 * 1024 * 1024;
   processButton.innerHTML = result.faststart ? 'Download original MP4 (unchanged) <span>↗</span>' : 'Prepare fast-start MP4 <span>↗</span>';
   if (!suitable) {
-    setStatus(result.fps > 60.1 ? 'Use the combined button above: conversion to 60 fps is verified before ghost frames are added.' :
+    setStatus(result.fps > 60.1 ? 'Use the combined button above: conversion to 60 fps is verified before the duration patch.' :
       result.fps < 59 ? 'This clip is below 60 fps. Use a real 60 fps source for a 60 fps upload.' :
       'Re-export at a supported resolution before uploading.', 'error');
   } else {
-    setStatus(result.faststart ? 'Your source is already fast-start. The download will be unchanged. This tool does not add ghost frames.' :
-      'This tool will move MP4 metadata to the front without changing frames. It does not add ghost frames.', 'success');
+    setStatus(result.faststart ? 'Your source is already fast-start. The standard download will be unchanged.' :
+      'The standard option moves MP4 metadata to the front without changing frames.', 'success');
   }
 }
 function inspectOtherVideo(file) {
   exportHelp.hidden = false;
   processButton.disabled = true;
-  ghostButton.disabled = true;
   durationButton.disabled = true;
   convertButton.disabled = true;
   setStatus('Checking video format locally…');
@@ -157,40 +147,34 @@ function inspectOtherVideo(file) {
     info.replaceChildren(
       line('span', 'info-label', 'VIDEO FOUND'),
       line('strong', '', `${String(data.codec).toUpperCase()} · ${data.width}×${data.height}`),
-      line('small', '', `${data.duration ? data.duration.toFixed(1) + ' sec · ' : ''}Convert to 60 fps H.264 MP4 before ghost frames`),
+      line('small', '', `${data.duration ? data.duration.toFixed(1) + ' sec · ' : ''}Convert to 60 fps H.264 MP4 before the duration patch`),
     );
     convertButton.disabled = file.size > 250 * 1024 * 1024 || typeof VideoDecoder === 'undefined' || typeof VideoEncoder === 'undefined';
-    convertNote.textContent = convertButton.disabled ? 'This clip needs free FFmpeg conversion on your computer. Select the resulting MP4 here to apply ghost frames.' :
-      'This runs MP4 conversion and verifies real 60 fps before adding ghost frames. Your clip keeps its dimensions.';
-    setStatus(convertButton.disabled ? 'Use the FFmpeg command above, then select its MP4 output.' : 'Ready to convert to MP4, then apply ghost frames.');
+    convertNote.textContent = convertButton.disabled ? 'This clip needs free FFmpeg conversion on your computer. Select the resulting MP4 here to apply the duration patch.' :
+      'This converts to MP4, verifies real 60 fps, then applies the duration patch. Your clip keeps its dimensions.';
+    setStatus(convertButton.disabled ? 'Use the FFmpeg command above, then select its MP4 output.' : 'Ready to convert to MP4, then apply the duration patch.');
   };
   probe.postMessage({ action: 'inspect', file });
 }
 function showOutput(result) {
   offerDownload(result.blob, result.changed ? '-faststart.mp4' : '-checked.mp4');
   processButton.disabled = false;
-  setStatus(result.changed ? 'Fast-start MP4 prepared; video and audio samples are unchanged. No ghost frames were added.' :
-    'This download is exactly your original file. No ghost-frame transform was applied.', 'success');
+  setStatus(result.changed ? 'Fast-start MP4 prepared; video and audio samples are unchanged.' :
+    'This download is exactly your original file.', 'success');
 }
 function showDurationOutput(result) {
-  offerDownload(result.blob, '-duration-patch.mp4');
-  durationButton.disabled = false;
-  setStatus(`Duration metadata patch complete. Video and audio samples are unchanged; file size changed by ${(result.outputSize - result.inputSize).toLocaleString()} bytes. TikTok may still recompress or reject it.`, 'success');
-}
-function showGhostOutput(result) {
   const converted = pendingConverted;
   pendingConverted = null;
-  offerDownload(result.blob, converted ? '-60fps-tiktok-quality.mp4' : '-tiktok-quality.mp4');
-  download.download = currentFile.name.replace(/\.[^.]+$/i, '') + `${converted ? '-60fps' : ''}-x${result.multiplier}-tiktok-quality.mp4`;
-  const playable = converted?.blob || currentFile;
-  safeDownloadUrl = URL.createObjectURL(playable);
+  offerDownload(result.blob, converted ? '-60fps-duration-patch.mp4' : '-duration-patch.mp4');
+  const original = converted?.blob || currentFile;
+  safeDownloadUrl = URL.createObjectURL(original);
   safeDownload.href = safeDownloadUrl;
-  safeDownload.download = currentFile.name.replace(/\.[^.]+$/i, '') + (converted ? '-60fps-playable.mp4' : '-original-playable.mp4');
-  safeDownload.textContent = 'Download playable MP4 instead ↗';
+  safeDownload.download = currentFile.name.replace(/\.[^.]+$/i, '') + (converted ? '-60fps-standard.mp4' : '-original.mp4');
+  safeDownload.textContent = converted ? 'Download verified 60 fps MP4 without the patch ↗' : 'Download original MP4 instead ↗';
   safeDownload.hidden = false;
-  ghostButton.disabled = !sourceInfo || sourceInfo.fps > 60.1 || sourceInfo.fps < 23 || sourceInfo.codec !== 'H.264' || currentFile.size > 2 * 1024 * 1024 * 1024;
+  durationButton.disabled = !sourceInfo || sourceInfo.fps < 23 || sourceInfo.fps > 60.1 || !/\.mp4$/i.test(currentFile.name);
   if (converted) convertButton.disabled = false;
-  setStatus(`${converted ? `Verified ${converted.checked.width}×${converted.checked.height} at ${converted.checked.fps.toFixed(2)} fps, then applied ghost frames. ` : 'Ghost-frame experiment complete. '}${result.originalFrames.toLocaleString()} real frames, ${result.declaredFrames.toLocaleString()} declared samples (${result.multiplier}×). TikTok may stall while processing this file. If it does, use the playable download instead.`, 'error');
+  setStatus(`${converted ? `Verified ${converted.checked.width}×${converted.checked.height} at ${converted.checked.fps.toFixed(2)} fps, then applied the duration patch. ` : 'Duration metadata patch complete. '}Video and audio samples in the patched MP4 are unchanged; file size changed by ${(result.outputSize - result.inputSize).toLocaleString()} bytes. TikTok may still recompress or reject it.`, 'success');
 }
 function choose(file) {
   stopConversion();
@@ -200,7 +184,6 @@ function choose(file) {
   info.hidden = true;
   exportHelp.hidden = true;
   processButton.disabled = true;
-  ghostButton.disabled = true;
   durationButton.disabled = true;
   currentFile = null;
   if (!file) { setStatus('Choose a file to check its format.'); return; }
@@ -229,13 +212,6 @@ processButton.addEventListener('click', () => {
   setStatus('Preparing a valid MP4 locally…');
   worker.postMessage({ action: 'process', file: currentFile });
 });
-ghostButton.addEventListener('click', () => {
-  if (!currentFile || ghostButton.disabled) return;
-  resetDownload();
-  ghostButton.disabled = true;
-  setStatus('Applying the GitHub ghost-frame method locally. Keep this tab open…');
-  worker.postMessage({ action: 'ghost', file: currentFile, options: ghostOptions() });
-});
 durationButton.addEventListener('click', () => {
   if (!currentFile || durationButton.disabled) return;
   resetDownload();
@@ -247,7 +223,6 @@ convertButton.addEventListener('click', () => {
   if (!currentFile || convertButton.disabled) return;
   resetDownload();
   const file = currentFile;
-  const options = ghostOptions();
   convertButton.disabled = true;
   cancelConvert.hidden = false;
   setStatus('Converting locally to 60 fps. Keep this tab open…');
@@ -266,14 +241,14 @@ convertButton.addEventListener('click', () => {
     if (data.action === 'done') {
       stopConversion();
       if (!sourceInfo || data.checked.width !== sourceInfo.width || data.checked.height !== sourceInfo.height) {
-        setStatus('The converted dimensions changed. The ghost-frame step was not run.', 'error');
+        setStatus('The converted dimensions changed. The duration patch was not run.', 'error');
         return;
       }
       pendingConverted = { blob: data.blob, checked: data.checked };
       convertButton.disabled = true;
-      setStatus(`Conversion verified: ${data.checked.width}×${data.checked.height}, ${data.checked.fps.toFixed(2)} fps H.264. Applying ghost frames now…`);
+      setStatus(`Conversion verified: ${data.checked.width}×${data.checked.height}, ${data.checked.fps.toFixed(2)} fps H.264. Applying the duration patch now…`);
       freshWorker();
-      worker.postMessage({ action: 'ghost', file: data.blob, options });
+      worker.postMessage({ action: 'duration', file: data.blob });
     }
   };
   convertWorker.postMessage({ action: 'convert', file, bitrate: Number(bitrateSelect.value) });
