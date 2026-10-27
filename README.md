@@ -2,6 +2,8 @@
 
 A free static website that inspects local MP4 clips, converts clips above 60 fps to a real 60 fps H.264 MP4 in supported browsers, and moves MP4 metadata before media data for clips that are already 60 fps. There is no upload endpoint, account, TikTok integration, analytics, or paid service. The earlier ghost-frame generator was removed because strict decoding failed.
 
+The site offers a manual upload path to TikTok Studio. A second, official TikTok Direct Post path is shown as unavailable until the owner registers a TikTok developer app and receives approval for Content Posting API scopes. The site does not request TikTok passwords or imply that direct posting is currently active. TikTok states that unaudited Direct Post clients are restricted to private posts.
+
 ## Limits
 
 - Standard, unfragmented MP4 with one H.264 or H.265 video track and one `mdat` box
