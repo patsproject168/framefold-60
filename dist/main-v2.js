@@ -4,6 +4,7 @@ const info = document.querySelector('#file-info');
 const processButton = document.querySelector('#process');
 const status = document.querySelector('#status');
 const download = document.querySelector('#download');
+const openStudio = document.querySelector('#open-studio');
 const exportHelp = document.querySelector('#export-help');
 const copyCommand = document.querySelector('#copy-command');
 const exportCommand = document.querySelector('#export-command');
@@ -25,6 +26,7 @@ function resetDownload() {
   if (downloadUrl) URL.revokeObjectURL(downloadUrl);
   downloadUrl = null;
   download.hidden = true;
+  openStudio.hidden = true;
   download.removeAttribute('href');
 }
 function stopConversion() {
@@ -41,6 +43,7 @@ function offerDownload(blob, suffix) {
   download.innerHTML = suffix === '-60fps.mp4' ? 'Download verified 60 fps MP4 <span>↓</span>' :
     'Download checked MP4 <span>↓</span>';
   download.hidden = false;
+  openStudio.hidden = false;
 }
 function freshWorker() {
   if (worker) worker.terminate();
@@ -172,3 +175,4 @@ copyCommand.addEventListener('click', async () => {
 bitrateSelect.addEventListener('change', updateExportCommand);
 updateExportCommand();
 window.addEventListener('pagehide', resetDownload);
+
