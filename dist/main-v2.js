@@ -1,0 +1,174 @@
+const fileInput = document.querySelector('#file');
+const drop = document.querySelector('#drop');
+const info = document.querySelector('#file-info');
+const processButton = document.querySelector('#process');
+const status = document.querySelector('#status');
+const download = document.querySelector('#download');
+const exportHelp = document.querySelector('#export-help');
+const copyCommand = document.querySelector('#copy-command');
+const exportCommand = document.querySelector('#export-command');
+const bitrateSelect = document.querySelector('#bitrate');
+const convertButton = document.querySelector('#convert');
+const cancelConvert = document.querySelector('#cancel-convert');
+const convertNote = document.querySelector('#convert-note');
+let currentFile = null;
+let worker = null;
+let convertWorker = null;
+let downloadUrl = null;
+
+function setStatus(message, kind = '') { status.textContent = message; status.dataset.kind = kind; }
+function updateExportCommand() {
+  const mbps = Number(bitrateSelect.value) / 1_000_000;
+  exportCommand.textContent = `ffmpeg -i input.mp4 -vf fps=60 -c:v libx264 -preset medium -b:v ${mbps}M -maxrate ${mbps * 1.2}M -bufsize ${mbps * 2.4}M -pix_fmt yuv420p -profile:v high -level:v 4.2 -c:a copy -movflags +faststart output-60fps.mp4`;
+}
+function resetDownload() {
+  if (downloadUrl) URL.revokeObjectURL(downloadUrl);
+  downloadUrl = null;
+  download.hidden = true;
+  download.removeAttribute('href');
+}
+function stopConversion() {
+  if (convertWorker) convertWorker.terminate();
+  convertWorker = null;
+  convertButton.disabled = false;
+  cancelConvert.hidden = true;
+}
+function offerDownload(blob, suffix) {
+  resetDownload();
+  downloadUrl = URL.createObjectURL(blob);
+  download.href = downloadUrl;
+  download.download = currentFile.name.replace(/\.mp4$/i, '') + suffix;
+  download.innerHTML = suffix === '-60fps.mp4' ? 'Download verified 60 fps MP4 <span>↓</span>' :
+    'Download checked MP4 <span>↓</span>';
+  download.hidden = false;
+}
+function freshWorker() {
+  if (worker) worker.terminate();
+  worker = new Worker('./worker.js', { type: 'module' });
+  worker.onerror = () => {
+    setStatus('Processing stopped. Try a smaller or different MP4.', 'error');
+    processButton.disabled = true;
+    worker.terminate();
+    worker = null;
+  };
+  worker.onmessage = ({ data }) => {
+    if (!data.ok) {
+      setStatus(data.error, 'error');
+      processButton.disabled = true;
+      return;
+    }
+    if (data.action === 'inspect') showInspection(data);
+    if (data.action === 'process') showOutput(data);
+  };
+}
+function line(tag, className, value) {
+  const element = document.createElement(tag);
+  element.className = className;
+  element.textContent = value;
+  return element;
+}
+function showInspection(result) {
+  const fps = result.fps.toFixed(2).replace(/\.00$/, '');
+  info.replaceChildren(
+    line('span', 'info-label', 'VIDEO FOUND'),
+    line('strong', '', `${result.codec} · ${result.width}×${result.height} · ${fps} fps`),
+    line('small', '', `${result.duration.toFixed(1)} sec · ${result.samples.toLocaleString()} real frames · ${(result.bitrate / 1_000_000).toFixed(1)} Mbps video · ${result.faststart ? 'fast-start ready' : 'metadata can be moved to front'}`),
+  );
+  if (result.findings.length) {
+    const list = document.createElement('ul');
+    for (const finding of result.findings) list.append(line('li', '', finding));
+    info.append(list);
+  }
+  info.hidden = false;
+  exportHelp.hidden = result.fps <= 60.1;
+  convertButton.disabled = currentFile.size > 250 * 1024 * 1024 ||
+    typeof VideoDecoder === 'undefined' || typeof VideoEncoder === 'undefined';
+  convertNote.textContent = currentFile.size > 250 * 1024 * 1024 ?
+    'This clip exceeds the 250 MB browser conversion limit. Use the free FFmpeg command below.' :
+    'Browser conversion supports clips up to 250 MB and needs a recent browser. It can take several minutes.';
+  const suitable = result.fps >= 59 && result.fps <= 60.1 &&
+    result.width >= 360 && result.height >= 360 && result.width <= 4096 && result.height <= 4096;
+  processButton.disabled = !suitable;
+  processButton.innerHTML = result.faststart ? 'Download checked MP4 <span>↗</span>' : 'Prepare fast-start MP4 <span>↗</span>';
+  if (!suitable) {
+    setStatus(result.fps > 60.1 ? 'Re-export this clip at 60 fps before uploading. The command above uses real frames.' :
+      result.fps < 59 ? 'This clip is below 60 fps. Use a real 60 fps source for a 60 fps upload.' :
+      'Re-export at a supported resolution before uploading.', 'error');
+  } else {
+    setStatus(result.faststart ? 'Ready. Your source is already a valid fast-start MP4; no rewrite is needed.' :
+      'Ready. The media samples can be preserved while MP4 metadata moves to the front.', 'success');
+  }
+}
+function showOutput(result) {
+  offerDownload(result.blob, result.changed ? '-faststart.mp4' : '-checked.mp4');
+  processButton.disabled = false;
+  setStatus(result.changed ? 'Valid fast-start MP4 prepared. The real video and audio samples are unchanged.' :
+    'Your original MP4 already passed the checks. The download contains the same file.', 'success');
+}
+function choose(file) {
+  stopConversion();
+  resetDownload();
+  info.hidden = true;
+  exportHelp.hidden = true;
+  processButton.disabled = true;
+  currentFile = null;
+  if (!file) { setStatus('Choose a file to check its format.'); return; }
+  if (!/\.mp4$/i.test(file.name) || (file.type && file.type !== 'video/mp4')) { setStatus('Choose an MP4 file.', 'error'); return; }
+  if (file.size > 2 * 1024 * 1024 * 1024 || file.size < 32) { setStatus('Choose an MP4 between 32 bytes and 2 GB.', 'error'); return; }
+  currentFile = file;
+  info.textContent = `${file.name} · ${(file.size / (1024 * 1024)).toFixed(1)} MB`;
+  info.hidden = false;
+  setStatus('Checking MP4 structure locally…');
+  freshWorker();
+  worker.postMessage({ action: 'inspect', file });
+}
+freshWorker();
+fileInput.addEventListener('change', () => choose(fileInput.files[0]));
+for (const event of ['dragenter', 'dragover']) drop.addEventListener(event, e => { e.preventDefault(); drop.classList.add('dragging'); });
+for (const event of ['dragleave', 'drop']) drop.addEventListener(event, e => { e.preventDefault(); drop.classList.remove('dragging'); });
+drop.addEventListener('drop', e => choose(e.dataTransfer.files[0]));
+processButton.addEventListener('click', () => {
+  if (!currentFile) return;
+  resetDownload();
+  processButton.disabled = true;
+  setStatus('Preparing a valid MP4 locally…');
+  worker.postMessage({ action: 'process', file: currentFile });
+});
+convertButton.addEventListener('click', () => {
+  if (!currentFile || convertButton.disabled) return;
+  resetDownload();
+  const file = currentFile;
+  convertButton.disabled = true;
+  cancelConvert.hidden = false;
+  setStatus('Converting locally to 60 fps. Keep this tab open…');
+  convertWorker = new Worker('./convert-bundle.js', { type: 'module' });
+  convertWorker.onerror = () => {
+    stopConversion();
+    setStatus('Browser conversion stopped. Try the FFmpeg command shown above.', 'error');
+  };
+  convertWorker.onmessage = ({ data }) => {
+    if (file !== currentFile) return;
+    if (data.action === 'progress') setStatus(`Converting locally: ${data.percent}%`);
+    if (data.action === 'error') {
+      stopConversion();
+      setStatus(data.error, 'error');
+    }
+    if (data.action === 'done') {
+      offerDownload(data.blob, '-60fps.mp4');
+      stopConversion();
+      setStatus(`Verified ${data.checked.width}×${data.checked.height} H.264 at ${data.checked.fps.toFixed(2)} fps and ${(data.checked.bitrate / 1_000_000).toFixed(1)} Mbps video. Download your 60 fps MP4.`, 'success');
+    }
+  };
+  convertWorker.postMessage({ action: 'convert', file, bitrate: Number(bitrateSelect.value) });
+});
+cancelConvert.addEventListener('click', () => {
+  stopConversion();
+  setStatus('Conversion cancelled. Your original file is unchanged.');
+});
+copyCommand.addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(exportCommand.textContent); copyCommand.textContent = 'Copied'; }
+  catch { copyCommand.textContent = 'Select and copy the command'; }
+});
+bitrateSelect.addEventListener('change', updateExportCommand);
+updateExportCommand();
+window.addEventListener('pagehide', resetDownload);

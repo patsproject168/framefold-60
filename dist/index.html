@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Check your clip's real frame rate and prepare a valid fast-start MP4 in your browser. No upload, account, or paid service.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Framefold 60 — check and prepare your MP4</title>
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./extra.css">
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="Framefold 60 home"><span class="brand-mark">F<span>·</span></span><span>FRAMEFOLD <b>60</b></span></a>
+      <span class="top-note"><span class="green-dot"></span> FREE · BROWSER LOCAL</span>
+    </header>
+
+    <main>
+      <div class="intro-grid">
+        <section class="hero" aria-labelledby="title">
+          <div class="eyebrow"><span class="line"></span> MP4 CONTAINER LAB <span class="edition">/ 001</span></div>
+          <h1 id="title">Know your <em>real fps.</em><br>Keep your<br><span class="outlined">real frames.</span></h1>
+          <p class="lead">Check the video you actually have, then prepare a valid fast-start MP4 when it needs one. Processing stays in your browser. No ghost frames, paid service, or TikTok login.</p>
+          <div class="hero-foot"><span class="spark">✳</span><span>No sign in. No watermark.<br>No video server.</span></div>
+        </section>
+
+        <section class="tool-card" aria-labelledby="tool-title">
+          <div class="card-top"><span>01 / PROCESS A CLIP</span><span class="card-top-right">LOCAL TOOL</span></div>
+          <div class="tool-inner">
+            <h2 id="tool-title">Check your clip.</h2>
+            <p class="tool-sub">See its actual frame rate, dimensions, and whether its MP4 metadata needs moving.</p>
+            <label id="drop" class="dropzone" for="file">
+              <input id="file" type="file" accept=".mp4,video/mp4">
+              <span class="upload-icon" aria-hidden="true">↗</span>
+              <strong>Drop your MP4 here</strong>
+              <span>or <u>browse your files</u></span>
+              <small>MP4 · H.264 or H.265 · max 2 GB</small>
+            </label>
+            <div id="file-info" class="file-info" hidden></div>
+            <div id="export-help" class="export-help" hidden>
+              <strong>Make a real 60 fps clip</strong>
+              <p>Your source runs faster than 60 fps. Choose 60 real frames each second, then check the result before uploading.</p>
+              <label class="bitrate-label" for="bitrate">Video bitrate target</label>
+              <select id="bitrate"><option value="10000000">10 Mbps · smaller file</option><option value="20000000" selected>20 Mbps · high quality</option><option value="30000000">30 Mbps · larger file</option></select>
+              <p>A higher bitrate reduces added compression but cannot restore lost detail or prevent TikTok from recompressing the upload.</p>
+              <button id="convert" type="button" class="convert-button">Convert to 60 fps in this browser <span>↗</span></button>
+              <button id="cancel-convert" type="button" class="copy-button" hidden>Cancel conversion</button>
+              <p id="convert-note">Browser conversion supports clips up to 250 MB and needs a recent browser. It can take several minutes.</p>
+              <p>For larger clips or if browser conversion fails, use free FFmpeg on your computer:</p>
+              <code id="export-command">ffmpeg -i input.mp4 -vf fps=60 -c:v libx264 -preset medium -b:v 20M -maxrate 24M -bufsize 48M -pix_fmt yuv420p -profile:v high -level:v 4.2 -c:a copy -movflags +faststart output-60fps.mp4</code>
+              <button id="copy-command" type="button" class="copy-button">Copy command <span>⧉</span></button>
+            </div>
+            <div class="action-row"><button id="process" type="button" disabled>Prepare fast-start MP4 <span>↗</span></button></div>
+            <p id="status" class="status" role="status" aria-live="polite">Choose a file to check its format.</p>
+            <a id="download" class="download" hidden>Download checked MP4 <span>↓</span></a>
+          </div>
+          <div class="card-bottom"><span>FILES NEVER LEAVE YOUR DEVICE</span><span class="tiny-circle">●</span></div>
+        </section>
+      </div>
+
+      <section class="facts" aria-label="How it works">
+        <div class="fact"><span class="fact-number">01</span><h3>Inspect the source</h3><p>See the actual encoded frame rate, codec, dimensions, duration, and timing of your MP4.</p></div>
+        <div class="fact"><span class="fact-number">02</span><h3>Prepare a real 60 fps file</h3><p>Convert faster clips locally, or move metadata to the front of an existing 60 fps MP4. The site checks the output before download.</p></div>
+        <div class="fact"><span class="fact-number">03</span><h3>Check TikTok playback</h3><p>TikTok may still transcode a valid upload. Inspect the downloaded playback file to confirm its actual fps and resolution.</p></div>
+      </section>
+
+      <section class="caution" aria-labelledby="caution-title"><div><span class="caution-label">THE HONEST BIT</span><h2 id="caution-title">A valid MP4 cannot control TikTok.</h2></div><p>TikTok supports uploads up to 60 fps, but it decides how each upload is processed and played back. This page cannot turn 30 fps footage into real 60 fps or promise 1080p playback. Test a short clip and compare the downloaded result.</p></section>
+
+      <section class="details" aria-label="Technical details"><div><h2>Built for sharing, kept local.</h2><p>The page has no upload endpoint, analytics, remote libraries, or TikTok login. Inspecting and converting happen on your device. The earlier ghost-frame method was removed after decoder tests failed.</p></div><div class="detail-list"><div><span>SUPPORTED</span><strong>Standard MP4 · H.264 or H.265 video · 32-bit or 64-bit chunk offsets</strong></div><div><span>LIMITS</span><strong>2 GB inspection and preparation · 250 MB browser conversion</strong></div><div><span>TIKTOK SPEC</span><strong><a href="https://developers.tiktok.com/docs/en/content-posting-api-media-transfer-guide" target="_blank" rel="noopener noreferrer">23–60 fps · MP4 and H.264 recommended ↗</a></strong></div></div></section>
+    </main>
+
+    <footer><span>FRAMEFOLD 60 / AN OPEN SOURCE EXPERIMENT</span><span>Made for clips, not credentials.</span></footer>
+  </div>
+  <script type="module" src="./main-v2.js"></script>
+</body>
+</html>

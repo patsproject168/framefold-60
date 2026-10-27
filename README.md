@@ -17,12 +17,12 @@ Run `npm ci` and `npm run build`, then serve `dist/` over HTTP, for example `pyt
 
 ## Tests
 
-`npm test` runs structural tests with generated H.264/AAC fixtures. The prepared non-fast-start fixture was also decoded with `ffmpeg -xerror` and probed to confirm the same 60 fps, frame count, and dimensions.
+`npm test` requires FFmpeg on `PATH` and generates disposable synthetic H.264/AAC fixtures in the operating system's temporary directory. No video files are stored in the repository. The prepared non-fast-start fixture was also decoded with `ffmpeg -xerror` and probed to confirm the same 60 fps, frame count, and dimensions.
 
 The browser conversion was tested with a generated 120 fps H.264/AAC clip. Its downloaded output probed as 60 fps with 120 frames in two seconds and passed strict FFmpeg decoding.
 
 ```text
-ffmpeg -f lavfi -i testsrc2=size=360x640:rate=60 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 2 -c:v libx264 -pix_fmt yuv420p -c:a aac tests/fixture-tail.mp4
+ffmpeg -f lavfi -i testsrc2=size=360x640:rate=60 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 2 -c:v libx264 -pix_fmt yuv420p -c:a aac fixture-tail.mp4
 ```
 
 ## Attribution
@@ -30,4 +30,3 @@ ffmpeg -f lavfi -i testsrc2=size=360x640:rate=60 -f lavfi -i sine=frequency=440:
 The repository [BastienGimbert/tiktok-quality](https://github.com/BastienGimbert/tiktok-quality), copyright (c) 2026 Bastien GIMBERT, MIT license, motivated the audit. Its ghost-sample method is not used in this version. The browser code is an independent fast-start relocation implementation and does not bundle the Python package.
 
 Browser conversion bundles [Mediabunny 1.62.1](https://github.com/Vanilagy/mediabunny), licensed under MPL-2.0. Its license is included at `dist/mediabunny-LICENSE.txt`; exact dependency and rebuild instructions are in `package-lock.json` and this README.
-
